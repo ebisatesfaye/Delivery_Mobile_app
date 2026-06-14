@@ -1,0 +1,16 @@
+{
+  "name": "simbo-delivery",
+  "version": "1.0.0",
+  "description": "Simbo Delivery Monorepo",
+  "private": true,
+  "workspaces": [
+    "services/api",
+    "packages/shared-types"
+  ],
+  "scripts": {
+    "api:dev": "npm run dev --workspace=services/api",
+    "api:build": "npm run build --workspace=services/api",
+    "api:start": "npm run start --workspace=services/api",
+    "shared:build": "npm run build --workspace=packages/shared-types"
+  }
+}

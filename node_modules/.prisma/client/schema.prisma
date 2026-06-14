@@ -1,0 +1,126 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id        String    @id @default(uuid())
+  name      String
+  email     String    @unique
+  phone     String
+  password  String
+  role      String    @default("CUSTOMER") // CUSTOMER, OWNER, DRIVER
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  addresses Address[]
+  orders    Order[]
+}
+
+model Address {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  neighborhood String
+  landmark     String
+  latitude     Float
+  longitude    Float
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+}
+
+model Restaurant {
+  id                String     @id @default(uuid())
+  name              String
+  description       String
+  neighborhood      String
+  landmark          String
+  latitude          Float
+  longitude         Float
+  coverImage        String
+  active            Boolean    @default(true)
+  rating            Float      @default(4.5)
+  deliveryTimeRange String     @default("25-35 min")
+  deliveryFee       Float      @default(50.0)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  menuItems         MenuItem[]
+  orders            Order[]
+}
+
+model MenuItem {
+  id           String          @id @default(uuid())
+  restaurantId String
+  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  description  String
+  price        Float
+  imageUrl     String
+  category     String
+  active       Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  variants     MenuVariant[]
+  addons       MenuItemAddon[]
+  orderItems   OrderItem[]
+}
+
+model MenuVariant {
+  id              String   @id @default(uuid())
+  menuItemId      String
+  menuItem        MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  name            String
+  additionalPrice Float
+}
+
+model MenuItemAddon {
+  id         String   @id @default(uuid())
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  name       String
+  price      Float
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  customerId    String
+  customer      User        @relation(fields: [customerId], references: [id])
+  restaurantId  String
+  restaurant    Restaurant  @relation(fields: [restaurantId], references: [id])
+  status        String      @default("PENDING") // PENDING, CONFIRMED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED
+  total         Float
+  deliveryFee   Float
+  paymentMethod String      @default("CASH_ON_DELIVERY") // CASH_ON_DELIVERY, TELEBIRR, CHAPA
+  paymentStatus String      @default("PENDING") // PENDING, PAID, FAILED
+  neighborhood  String
+  landmark      String
+  latitude      Float
+  longitude     Float
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  items         OrderItem[]
+}
+
+model OrderItem {
+  id          String       @id @default(uuid())
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId  String
+  menuItem    MenuItem     @relation(fields: [menuItemId], references: [id])
+  name        String
+  quantity    Int
+  price       Float
+  variantName String?
+  addons      OrderAddon[]
+}
+
+model OrderAddon {
+  id          String    @id @default(uuid())
+  orderItemId String
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  name        String
+  price       Float
+}
