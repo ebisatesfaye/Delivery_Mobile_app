@@ -6,6 +6,125 @@ import { AuthenticatedRequest } from '../middleware/auth.middleware';
 
 const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || 'simbo-secret-key-12345';
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
+const otpStore = new Map<string, { code: string; expiresAt: number }>();
+
+function normalizePhone(phone: string) {
+  return phone.replace(/[^\d+]/g, '');
+}
+
+function emailFromPhone(phone: string) {
+  return `${normalizePhone(phone)}@simbo.local`;
+}
+
+function publicUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  createdAt: Date;
+}) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    createdAt: user.createdAt
+  };
+}
+
+function signToken(user: { id: string; email: string; role: string }) {
+  return jwt.sign(
+    { id: user.id, email: user.email, role: user.role },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+export async function requestOtp(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { phone } = req.body;
+    const normalizedPhone = normalizePhone(phone || '');
+
+    if (!normalizedPhone || normalizedPhone.length < 9) {
+      return res.status(400).json({ error: 'Valid phone number is required' });
+    }
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    otpStore.set(normalizedPhone, {
+      code,
+      expiresAt: Date.now() + OTP_EXPIRY_MS
+    });
+
+    console.log(`[SIMBO OTP] Phone: ${normalizedPhone} | Code: ${code}`);
+
+    return res.status(200).json({
+      message: 'OTP sent successfully',
+      phone: normalizedPhone
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function verifyOtp(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { phone, otp } = req.body;
+    const normalizedPhone = normalizePhone(phone || '');
+
+    if (!normalizedPhone || !otp) {
+      return res.status(400).json({ error: 'Phone number and OTP are required' });
+    }
+
+    const otpRecord = otpStore.get(normalizedPhone);
+    if (!otpRecord) {
+      return res.status(401).json({ error: 'Request a new OTP first' });
+    }
+
+    if (Date.now() > otpRecord.expiresAt) {
+      otpStore.delete(normalizedPhone);
+      return res.status(401).json({ error: 'OTP expired. Request a new one' });
+    }
+
+    if (otpRecord.code !== otp.toString().trim()) {
+      return res.status(401).json({ error: 'Invalid OTP' });
+    }
+
+    otpStore.delete(normalizedPhone);
+
+    const email = emailFromPhone(normalizedPhone);
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: normalizedPhone },
+          { email }
+        ]
+      }
+    });
+
+    const user = existingUser || await prisma.user.create({
+      data: {
+        name: `Customer ${normalizedPhone.slice(-4)}`,
+        email,
+        phone: normalizedPhone,
+        password: '',
+        role: 'CUSTOMER'
+      }
+    });
+
+    const token = signToken(user);
+
+    return res.status(200).json({
+      token,
+      user: publicUser(user),
+      isNewCustomer: !existingUser
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
 
 export async function register(req: AuthenticatedRequest, res: Response) {
   try {
@@ -34,22 +153,11 @@ export async function register(req: AuthenticatedRequest, res: Response) {
       }
     });
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const token = signToken(user);
 
     return res.status(201).json({
       token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        createdAt: user.createdAt
-      }
+      user: publicUser(user)
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message || 'Server error' });
@@ -77,22 +185,11 @@ export async function login(req: AuthenticatedRequest, res: Response) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const token = signToken(user);
 
     return res.status(200).json({
       token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        createdAt: user.createdAt
-      }
+      user: publicUser(user)
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message || 'Server error' });
@@ -113,14 +210,7 @@ export async function getMe(req: AuthenticatedRequest, res: Response) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    return res.status(200).json({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      createdAt: user.createdAt
-    });
+    return res.status(200).json(publicUser(user));
   } catch (error: any) {
     return res.status(500).json({ error: error.message || 'Server error' });
   }

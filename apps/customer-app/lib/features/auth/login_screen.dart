@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'auth_provider.dart';
 import '../../core/theme.dart';
+import 'auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -12,59 +12,71 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  bool _isSignUp = false;
-
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final _otpController = TextEditingController();
+  bool _otpRequested = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
     _phoneController.dispose();
-    _passwordController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
-  void _submit() async {
+  String get _phone => _phoneController.text.trim();
+
+  Future<void> _requestOtp() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final auth = ref.read(authProvider.notifier);
-    bool success;
+    final success = await ref.read(authProvider.notifier).requestOtp(_phone);
+    if (!mounted) return;
 
-    if (_isSignUp) {
-      success = await auth.register(
-        _nameController.text.trim(),
-        _emailController.text.trim(),
-        _phoneController.text.trim(),
-        _passwordController.text,
+    if (success) {
+      setState(() {
+        _otpRequested = true;
+        _otpController.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('OTP sent. Check the API console for the code.'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: SimboTheme.accentGreen,
+        ),
       );
     } else {
-      success = await auth.login(
-        _emailController.text.trim(),
-        _passwordController.text,
-      );
+      _showAuthError();
     }
+  }
 
+  Future<void> _verifyOtp() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final success = await ref
+        .read(authProvider.notifier)
+        .verifyOtp(_phone, _otpController.text.trim());
     if (!mounted) return;
 
     if (!success) {
-      final errorMsg = ref.read(authProvider).errorMessage ?? 'Authentication failed';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(errorMsg),
-          backgroundColor: SimboTheme.errorRed,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _showAuthError();
     }
+  }
+
+  void _showAuthError() {
+    final errorMsg =
+        ref.read(authProvider).errorMessage ?? 'Authentication failed';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(errorMsg),
+        backgroundColor: SimboTheme.errorRed,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(authProvider);
+    final isLoading = state.status == AuthStatus.loading;
 
     return Scaffold(
       body: Center(
@@ -75,12 +87,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Logo & Header
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: SimboTheme.primaryGold.withOpacity(0.1),
+                      color: SimboTheme.primaryGold.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -102,15 +113,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 ),
                 Text(
-                  _isSignUp ? 'Create your food account' : 'Fresh food delivered to your landmark',
+                  _otpRequested
+                      ? 'Enter the OTP sent to the API console'
+                      : 'Log in or start automatically with your phone number',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: SimboTheme.textMuted,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: SimboTheme.textMuted),
                 ),
                 const SizedBox(height: 40),
-
-                // Card Form
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(24.0),
@@ -119,89 +130,84 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (_isSignUp) ...[
-                            TextFormField(
-                              controller: _nameController,
-                              decoration: const InputDecoration(
-                                labelText: 'Full Name',
-                                prefixIcon: Icon(Icons.person_outline, size: 20),
-                              ),
-                              validator: (val) => val == null || val.trim().isEmpty ? 'Enter your name' : null,
+                          TextFormField(
+                            controller: _phoneController,
+                            enabled: !_otpRequested && !isLoading,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Phone Number',
+                              prefixIcon: Icon(Icons.phone_outlined, size: 20),
+                              hintText: '09XXXXXXXX',
                             ),
+                            validator: (val) {
+                              final digits =
+                                  val?.replaceAll(RegExp(r'[^0-9]'), '') ?? '';
+                              return digits.length < 9
+                                  ? 'Enter a valid phone number'
+                                  : null;
+                            },
+                          ),
+                          if (_otpRequested) ...[
                             const SizedBox(height: 16),
                             TextFormField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
+                              controller: _otpController,
+                              enabled: !isLoading,
+                              keyboardType: TextInputType.number,
+                              maxLength: 6,
                               decoration: const InputDecoration(
-                                labelText: 'Phone Number',
-                                prefixIcon: Icon(Icons.phone_outlined, size: 20),
-                                hintText: '0911223344',
+                                labelText: 'OTP Code',
+                                counterText: '',
+                                prefixIcon: Icon(Icons.lock_outline, size: 20),
                               ),
-                              validator: (val) => val == null || val.trim().length < 10 ? 'Enter a valid Addis phone number' : null,
+                              validator: (val) {
+                                final digits =
+                                    val?.replaceAll(RegExp(r'[^0-9]'), '') ??
+                                    '';
+                                return digits.length != 6
+                                    ? 'Enter the 6 digit OTP'
+                                    : null;
+                              },
                             ),
-                            const SizedBox(height: 16),
                           ],
-                          TextFormField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Email Address',
-                              prefixIcon: Icon(Icons.mail_outline, size: 20),
-                            ),
-                            validator: (val) => val == null || !val.contains('@') ? 'Enter a valid email' : null,
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _passwordController,
-                            obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Password',
-                              prefixIcon: Icon(Icons.lock_outline, size: 20),
-                            ),
-                            validator: (val) => val == null || val.length < 6 ? 'Password must be at least 6 characters' : null,
-                          ),
                           const SizedBox(height: 24),
-                          state.status == AuthStatus.loading
+                          isLoading
                               ? const Center(
                                   child: Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 8.0),
-                                    child: CircularProgressIndicator(color: SimboTheme.primaryGold),
+                                    padding: EdgeInsets.symmetric(
+                                      vertical: 8.0,
+                                    ),
+                                    child: CircularProgressIndicator(
+                                      color: SimboTheme.primaryGold,
+                                    ),
                                   ),
                                 )
                               : ElevatedButton(
-                                  onPressed: _submit,
-                                  child: Text(_isSignUp ? 'Create Account' : 'Sign In'),
+                                  onPressed: _otpRequested
+                                      ? _verifyOtp
+                                      : _requestOtp,
+                                  child: Text(
+                                    _otpRequested ? 'Verify OTP' : 'Send OTP',
+                                  ),
                                 ),
+                          if (_otpRequested) ...[
+                            const SizedBox(height: 12),
+                            TextButton(
+                              onPressed: isLoading
+                                  ? null
+                                  : () {
+                                      setState(() => _otpRequested = false);
+                                    },
+                              child: const Text('Change phone number'),
+                            ),
+                            TextButton(
+                              onPressed: isLoading ? null : _requestOtp,
+                              child: const Text('Resend OTP'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                // Toggle Auth Mode
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _isSignUp ? 'Already have an account? ' : "New to Simbo? ",
-                      style: const TextStyle(color: SimboTheme.textMuted),
-                    ),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isSignUp = !_isSignUp;
-                        });
-                      },
-                      child: Text(
-                        _isSignUp ? 'Sign In' : 'Create one',
-                        style: const TextStyle(
-                          color: SimboTheme.accentGreen,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    )
-                  ],
                 ),
               ],
             ),

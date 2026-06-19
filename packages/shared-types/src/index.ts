@@ -112,6 +112,19 @@ export interface AuthResponse {
   user: User;
 }
 
+export interface RequestOtpRequest {
+  phone: string;
+}
+
+export interface VerifyOtpRequest {
+  phone: string;
+  otp: string;
+}
+
+export interface VerifyOtpResponse extends AuthResponse {
+  isNewCustomer: boolean;
+}
+
 export interface CreateOrderRequest {
   restaurantId: string;
   paymentMethod: PaymentMethod;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/location_service.dart';
 import '../../core/api_client.dart';
 import 'restaurant_model.dart';
 
@@ -13,7 +14,8 @@ final searchQueryProvider = StateProvider<String>((ref) => '');
 final restaurantsProvider = FutureProvider<List<Restaurant>>((ref) async {
   final neighborhood = ref.watch(selectedNeighborhoodProvider);
   final search = ref.watch(searchQueryProvider);
-  
+  final location = await ref.watch(customerLocationProvider.future);
+
   String path = '/api/restaurants?';
   if (neighborhood != 'All') {
     path += 'neighborhood=$neighborhood&';
@@ -23,19 +25,41 @@ final restaurantsProvider = FutureProvider<List<Restaurant>>((ref) async {
   }
 
   final response = await ApiClient().get(path, authenticated: false);
-  
+
   if (response.statusCode == 200) {
     final List data = jsonDecode(response.body);
-    return data.map((json) => Restaurant.fromJson(json)).toList();
+    final restaurants = data.map((json) => Restaurant.fromJson(json)).toList();
+    restaurants.sort((a, b) {
+      final aDistance = LocationService.distanceInKm(
+        location.latitude,
+        location.longitude,
+        a.latitude,
+        a.longitude,
+      );
+      final bDistance = LocationService.distanceInKm(
+        location.latitude,
+        location.longitude,
+        b.latitude,
+        b.longitude,
+      );
+      return aDistance.compareTo(bDistance);
+    });
+    return restaurants;
   } else {
     throw Exception('Failed to load restaurants');
   }
 });
 
 // Single restaurant details provider
-final restaurantDetailsProvider = FutureProvider.family<Restaurant, String>((ref, id) async {
-  final response = await ApiClient().get('/api/restaurants/$id', authenticated: false);
-  
+final restaurantDetailsProvider = FutureProvider.family<Restaurant, String>((
+  ref,
+  id,
+) async {
+  final response = await ApiClient().get(
+    '/api/restaurants/$id',
+    authenticated: false,
+  );
+
   if (response.statusCode == 200) {
     final data = jsonDecode(response.body);
     return Restaurant.fromJson(data);

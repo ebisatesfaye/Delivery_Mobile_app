@@ -1,15 +1,27 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'restaurant_provider.dart';
-import 'restaurant_model.dart';
-import '../cart/cart_provider.dart';
 import '../../core/theme.dart';
+import '../cart/cart_provider.dart';
+import 'restaurant_model.dart';
+import 'restaurant_provider.dart';
 
-class RestaurantDetailsScreen extends ConsumerWidget {
+class RestaurantDetailsScreen extends ConsumerStatefulWidget {
   final String restaurantId;
+
   const RestaurantDetailsScreen({super.key, required this.restaurantId});
 
-  void _showItemCustomizationSheet(BuildContext context, WidgetRef ref, Restaurant restaurant, MenuItem item) {
+  @override
+  ConsumerState<RestaurantDetailsScreen> createState() =>
+      _RestaurantDetailsScreenState();
+}
+
+class _RestaurantDetailsScreenState
+    extends ConsumerState<RestaurantDetailsScreen> {
+  String _selectedCategory = 'All';
+
+  void _showItemCustomizationSheet(Restaurant restaurant, MenuItem item) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -21,208 +33,216 @@ class RestaurantDetailsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detailsAsync = ref.watch(restaurantDetailsProvider(restaurantId));
+  Widget build(BuildContext context) {
+    final detailsAsync = ref.watch(
+      restaurantDetailsProvider(widget.restaurantId),
+    );
 
     return Scaffold(
       body: detailsAsync.when(
         data: (restaurant) {
-          // Group menu items by category
-          final Map<String, List<MenuItem>> categories = {};
-          for (final item in restaurant.menuItems) {
-            categories.putIfAbsent(item.category, () => []).add(item);
-          }
+          final categories = [
+            'All',
+            ...restaurant.menuItems.map((item) => item.category).toSet(),
+          ];
+          final visibleItems = _selectedCategory == 'All'
+              ? restaurant.menuItems
+              : restaurant.menuItems
+                    .where((item) => item.category == _selectedCategory)
+                    .toList();
 
-          return CustomScrollView(
-            slivers: [
-              // Cover Image Header
-              SliverAppBar(
-                expandedHeight: 200.0,
-                floating: false,
-                pinned: true,
-                flexibleSpace: FlexibleSpaceBar(
-                  background: Stack(
+          return SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 178,
+                  width: double.infinity,
+                  child: Stack(
                     fit: StackFit.expand,
                     children: [
                       Image.network(
                         restaurant.coverImage,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(color: Colors.grey[300]),
+                        errorBuilder: (_, _, _) =>
+                            Container(color: Colors.grey[300]),
                       ),
                       Container(
                         decoration: const BoxDecoration(
                           gradient: LinearGradient(
                             colors: [Colors.black54, Colors.transparent],
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
                           ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: IconButton.filled(
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: SimboTheme.textDark,
+                          ),
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: () => Navigator.pop(context),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-
-              // Restaurant Info
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
                             child: Text(
                               restaurant.name,
-                              style: Theme.of(context).textTheme.displayLarge?.copyWith(fontSize: 24),
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                color: SimboTheme.textDark,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: SimboTheme.primaryGold.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.star, color: SimboTheme.primaryGold, size: 18),
-                                const SizedBox(width: 2),
-                                Text(
-                                  restaurant.rating.toString(),
-                                  style: const TextStyle(fontWeight: FontWeight.bold, color: SimboTheme.secondaryCharcoal),
-                                ),
-                              ],
-                            ),
+                          const SizedBox(width: 8),
+                          const Icon(
+                            Icons.star,
+                            color: SimboTheme.primaryGold,
+                            size: 18,
+                          ),
+                          Text(
+                            restaurant.rating.toString(),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
                         restaurant.description,
-                        style: const TextStyle(color: SimboTheme.textMuted, fontSize: 14),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const Icon(Icons.place_outlined, color: SimboTheme.textMuted, size: 16),
-                          const SizedBox(width: 4),
-                          Text('${restaurant.neighborhood} (${restaurant.landmark})', style: const TextStyle(fontSize: 12, color: SimboTheme.textMuted)),
-                        ],
+                        style: const TextStyle(
+                          color: SimboTheme.textMuted,
+                          fontSize: 13,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          const Icon(Icons.schedule, color: SimboTheme.textMuted, size: 16),
+                          const Icon(
+                            Icons.place_outlined,
+                            color: SimboTheme.textMuted,
+                            size: 16,
+                          ),
                           const SizedBox(width: 4),
-                          Text(restaurant.deliveryTimeRange, style: const TextStyle(fontSize: 12, color: SimboTheme.textMuted)),
-                          const SizedBox(width: 16),
-                          const Icon(Icons.delivery_dining, color: SimboTheme.textMuted, size: 16),
-                          const SizedBox(width: 4),
-                          Text('${restaurant.deliveryFee.toInt()} ETB delivery', style: const TextStyle(fontSize: 12, color: SimboTheme.textMuted)),
+                          Expanded(
+                            child: Text(
+                              '${restaurant.neighborhood} - ${restaurant.landmark}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: SimboTheme.textMuted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                       ),
-                      const Divider(height: 40),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule,
+                            color: SimboTheme.textMuted,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            restaurant.deliveryTimeRange,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          const SizedBox(width: 16),
+                          const Icon(
+                            Icons.delivery_dining,
+                            color: SimboTheme.textMuted,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${restaurant.deliveryFee.toInt()} ETB delivery',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 40,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: categories.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final category = categories[index];
+                            final selected = category == _selectedCategory;
+                            return ChoiceChip(
+                              selected: selected,
+                              showCheckmark: false,
+                              label: Text(category),
+                              selectedColor: SimboTheme.secondaryCharcoal,
+                              backgroundColor: SimboTheme.surfaceWhite,
+                              labelStyle: TextStyle(
+                                color: selected
+                                    ? SimboTheme.surfaceWhite
+                                    : SimboTheme.textDark,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              onSelected: (_) {
+                                setState(() => _selectedCategory = category);
+                              },
+                            );
+                          },
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ),
-
-              // Categories & Items
-              ...categories.entries.map((entry) {
-                final categoryName = entry.key;
-                final items = entry.value;
-
-                return SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
-                        child: Text(
-                          categoryName,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SimboTheme.secondaryCharcoal),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: visibleItems.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No products in this category.',
+                            style: TextStyle(color: SimboTheme.textMuted),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                          itemCount: visibleItems.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final item = visibleItems[index];
+                            return _ProductRowCard(
+                              item: item,
+                              onTap: () =>
+                                  _showItemCustomizationSheet(restaurant, item),
+                            );
+                          },
                         ),
-                      ),
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 16),
-                        itemBuilder: (context, idx) {
-                          final item = items[idx];
-                          return InkWell(
-                            onTap: () => _showItemCustomizationSheet(context, ref, restaurant, item),
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: SimboTheme.surfaceWhite,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: const Color(0xFFF1F5F9)),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          item.name,
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          item.description,
-                                          style: const TextStyle(color: SimboTheme.textMuted, fontSize: 12),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          '${item.price.toInt()} ETB',
-                                          style: const TextStyle(fontWeight: FontWeight.bold, color: SimboTheme.accentGreen),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Image.network(
-                                      item.imageUrl,
-                                      width: 80,
-                                      height: 80,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        width: 80,
-                                        height: 80,
-                                        color: Colors.grey[200],
-                                        child: const Icon(Icons.restaurant, color: Colors.grey),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                  ),
-                );
-              }),
-              
-              // End spacing
-              const SliverToBoxAdapter(child: SizedBox(height: 40)),
-            ],
+                ),
+              ],
+            ),
           );
         },
-        loading: () => const Scaffold(
-          body: Center(child: CircularProgressIndicator(color: SimboTheme.primaryGold)),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: SimboTheme.primaryGold),
         ),
         error: (err, _) => Scaffold(
           appBar: AppBar(),
@@ -233,7 +253,95 @@ class RestaurantDetailsScreen extends ConsumerWidget {
   }
 }
 
-// Bottom sheet customizer
+class _ProductRowCard extends StatelessWidget {
+  final MenuItem item;
+  final VoidCallback onTap;
+
+  const _ProductRowCard({required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 104,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: SimboTheme.surfaceWhite,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                item.imageUrl,
+                width: 88,
+                height: 88,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  width: 88,
+                  height: 88,
+                  color: Colors.grey[200],
+                  child: const Icon(Icons.restaurant, color: Colors.grey),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    item.name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    item.description,
+                    style: const TextStyle(
+                      color: SimboTheme.textMuted,
+                      fontSize: 12,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${item.price.toInt()} ETB',
+                    style: const TextStyle(
+                      color: SimboTheme.accentGreen,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: SimboTheme.primaryGold,
+                foregroundColor: SimboTheme.secondaryCharcoal,
+              ),
+              tooltip: 'Add',
+              icon: const Icon(Icons.add),
+              onPressed: onTap,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class MenuItemCustomizerSheet extends ConsumerStatefulWidget {
   final Restaurant restaurant;
   final MenuItem menuItem;
@@ -245,10 +353,12 @@ class MenuItemCustomizerSheet extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<MenuItemCustomizerSheet> createState() => _MenuItemCustomizerSheetState();
+  ConsumerState<MenuItemCustomizerSheet> createState() =>
+      _MenuItemCustomizerSheetState();
 }
 
-class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerSheet> {
+class _MenuItemCustomizerSheetState
+    extends ConsumerState<MenuItemCustomizerSheet> {
   MenuVariant? _selectedVariant;
   final List<MenuItemAddon> _selectedAddons = [];
   int _quantity = 1;
@@ -277,10 +387,10 @@ class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerShee
     return Container(
       decoration: const BoxDecoration(
         color: SimboTheme.backgroundLight,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       padding: EdgeInsets.only(
-        top: 20,
+        top: 16,
         left: 20,
         right: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
@@ -290,7 +400,6 @@ class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerShee
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Slide Handle
             Center(
               child: Container(
                 width: 40,
@@ -301,12 +410,26 @@ class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerShee
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-
-            // Item basic details
+            const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    widget.menuItem.imageUrl,
+                    width: 76,
+                    height: 76,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Container(
+                      width: 76,
+                      height: 76,
+                      color: Colors.grey[200],
+                      child: const Icon(Icons.restaurant, color: Colors.grey),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -318,82 +441,63 @@ class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerShee
                       const SizedBox(height: 4),
                       Text(
                         widget.menuItem.description,
-                        style: const TextStyle(color: SimboTheme.textMuted, fontSize: 13),
+                        style: const TextStyle(
+                          color: SimboTheme.textMuted,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    widget.menuItem.imageUrl,
-                    width: 70,
-                    height: 70,
-                    fit: BoxFit.cover,
-                  ),
-                ),
               ],
             ),
-            const Divider(height: 30),
-
-            // Variants (if any)
+            const Divider(height: 28),
             if (widget.menuItem.variants.isNotEmpty) ...[
               const Text(
-                'Select Size/Portion',
+                'Select Portion',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
-              const SizedBox(height: 10),
-              Column(
-                children: widget.menuItem.variants.map((v) {
-                  return RadioListTile<MenuVariant>(
-                    title: Text(v.name),
-                    secondary: Text('+${v.additionalPrice.toInt()} ETB'),
-                    value: v,
-                    groupValue: _selectedVariant,
-                    activeColor: SimboTheme.primaryGold,
-                    onChanged: (val) {
-                      setState(() {
-                        _selectedVariant = val;
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-              const Divider(height: 30),
+              const SizedBox(height: 8),
+              ...widget.menuItem.variants.map((variant) {
+                return RadioListTile<MenuVariant>(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(variant.name),
+                  secondary: Text('+${variant.additionalPrice.toInt()} ETB'),
+                  value: variant,
+                  groupValue: _selectedVariant,
+                  activeColor: SimboTheme.primaryGold,
+                  onChanged: (val) => setState(() => _selectedVariant = val),
+                );
+              }),
+              const Divider(height: 28),
             ],
-
-            // Addons (if any)
             if (widget.menuItem.addons.isNotEmpty) ...[
               const Text(
-                'Customize / Addons',
+                'Addons',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
-              const SizedBox(height: 10),
-              Column(
-                children: widget.menuItem.addons.map((addon) {
-                  final isChecked = _selectedAddons.contains(addon);
-                  return CheckboxListTile(
-                    title: Text(addon.name),
-                    secondary: Text('+${addon.price.toInt()} ETB'),
-                    value: isChecked,
-                    activeColor: SimboTheme.primaryGold,
-                    onChanged: (val) {
-                      setState(() {
-                        if (val == true) {
-                          _selectedAddons.add(addon);
-                        } else {
-                          _selectedAddons.remove(addon);
-                        }
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-              const Divider(height: 30),
+              const SizedBox(height: 8),
+              ...widget.menuItem.addons.map((addon) {
+                final checked = _selectedAddons.contains(addon);
+                return CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(addon.name),
+                  secondary: Text('+${addon.price.toInt()} ETB'),
+                  value: checked,
+                  activeColor: SimboTheme.primaryGold,
+                  onChanged: (val) {
+                    setState(() {
+                      if (val == true) {
+                        _selectedAddons.add(addon);
+                      } else {
+                        _selectedAddons.remove(addon);
+                      }
+                    });
+                  },
+                );
+              }),
+              const Divider(height: 28),
             ],
-
-            // Quantity selector and Add button
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -405,11 +509,11 @@ class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerShee
                           ? () => setState(() => _quantity--)
                           : null,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                      child: Text(
-                        _quantity.toString(),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    Text(
+                      _quantity.toString(),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                     IconButton(
@@ -420,76 +524,85 @@ class _MenuItemCustomizerSheetState extends ConsumerState<MenuItemCustomizerShee
                 ),
                 Text(
                   '${_totalPrice.toInt()} ETB',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: SimboTheme.accentGreen),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: SimboTheme.accentGreen,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-
+            const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () {
-                final cart = ref.read(cartProvider.notifier);
-                
-                final added = cart.addToCart(
-                  restaurant: widget.restaurant,
-                  menuItem: widget.menuItem,
-                  variant: _selectedVariant,
-                  addons: _selectedAddons,
-                  quantity: _quantity,
-                );
-
-                if (added) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('${widget.menuItem.name} added to cart!'),
-                      behavior: SnackBarBehavior.floating,
-                      backgroundColor: SimboTheme.accentGreen,
-                    ),
-                  );
-                } else {
-                  // Prompt to clear cart
-                  showDialog(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('Start New Basket?'),
-                      content: const Text('Your basket contains items from another restaurant. Would you like to clear it and start fresh?'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Cancel'),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            cart.clearCart();
-                            cart.addToCart(
-                              restaurant: widget.restaurant,
-                              menuItem: widget.menuItem,
-                              variant: _selectedVariant,
-                              addons: _selectedAddons,
-                              quantity: _quantity,
-                            );
-                            Navigator.pop(ctx);
-                            Navigator.pop(context);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('${widget.menuItem.name} added to cart!'),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: SimboTheme.accentGreen,
-                              ),
-                            );
-                          },
-                          child: const Text('Start New Basket', style: TextStyle(color: SimboTheme.errorRed)),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-              },
+              onPressed: _addToCart,
               child: const Text('Add to Basket'),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _addToCart() {
+    final cart = ref.read(cartProvider.notifier);
+    final added = cart.addToCart(
+      restaurant: widget.restaurant,
+      menuItem: widget.menuItem,
+      variant: _selectedVariant,
+      addons: _selectedAddons,
+      quantity: _quantity,
+    );
+
+    if (added) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${widget.menuItem.name} added to basket'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: SimboTheme.accentGreen,
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Start new basket?'),
+        content: const Text(
+          'Your basket has items from another restaurant. Clear it and add this product?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              cart.clearCart();
+              cart.addToCart(
+                restaurant: widget.restaurant,
+                menuItem: widget.menuItem,
+                variant: _selectedVariant,
+                addons: _selectedAddons,
+                quantity: _quantity,
+              );
+              Navigator.pop(ctx);
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('${widget.menuItem.name} added to basket'),
+                  behavior: SnackBarBehavior.floating,
+                  backgroundColor: SimboTheme.accentGreen,
+                ),
+              );
+            },
+            child: const Text(
+              'Start New Basket',
+              style: TextStyle(color: SimboTheme.errorRed),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../auth/auth_provider.dart';
-import '../restaurant/restaurant_provider.dart';
-import '../restaurant/restaurant_details_screen.dart';
-import '../cart/cart_provider.dart';
-import '../orders/order_history_screen.dart';
-import '../checkout/checkout_screen.dart';
+import '../../core/location_service.dart';
 import '../../core/theme.dart';
+import '../auth/auth_provider.dart';
+import '../cart/cart_provider.dart';
+import '../checkout/checkout_screen.dart';
+import '../orders/order_history_screen.dart';
+import '../restaurant/restaurant_details_screen.dart';
+import '../restaurant/restaurant_model.dart';
+import '../restaurant/restaurant_provider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -16,59 +18,62 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  final List<String> _neighborhoods = ['All', 'Bole', 'Kazanchis', 'Piassa', 'Saris', 'Megenagna', 'CMC'];
-  final List<Map<String, String>> _categories = [
-    {'name': 'All', 'icon': '🍴'},
-    {'name': 'Traditional', 'icon': '🍛'},
-    {'name': 'Burgers', 'icon': '🍔'},
-    {'name': 'Drinks', 'icon': '☕'},
+  final List<String> _categories = [
+    'All',
+    'Traditional',
+    'Burgers',
+    'Drinks',
+    'Pizzas',
   ];
   String _activeCategory = 'All';
 
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
-    final selectedNeighborhood = ref.watch(selectedNeighborhoodProvider);
     final restaurantsAsync = ref.watch(restaurantsProvider);
+    final locationAsync = ref.watch(customerLocationProvider);
     final cart = ref.watch(cartProvider);
-
-    final userName = authState.user?['name'] ?? 'Guest';
+    final userName = authState.user?['name'] ?? 'Customer';
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 80,
-        backgroundColor: SimboTheme.surfaceWhite,
-        title: Row(
+        toolbarHeight: 72,
+        titleSpacing: 16,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Text(
+              'Selam, $userName',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: SimboTheme.textMuted,
+                fontWeight: FontWeight.bold,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Row(
               children: [
-                Text(
-                  'Selam, $userName 👋',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: SimboTheme.textMuted,
-                    fontWeight: FontWeight.bold,
-                  ),
+                const Icon(
+                  Icons.my_location,
+                  color: SimboTheme.primaryGold,
+                  size: 18,
                 ),
-                Row(
-                  children: [
-                    const Icon(Icons.location_on, color: SimboTheme.primaryGold, size: 18),
-                    const SizedBox(width: 4),
-                    DropdownButton<String>(
-                      value: selectedNeighborhood,
-                      underline: const SizedBox(),
-                      icon: const Icon(Icons.keyboard_arrow_down, color: SimboTheme.textDark, size: 18),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 16),
-                      items: _neighborhoods.map((n) {
-                        return DropdownMenuItem(value: n, child: Text(n));
-                      }).toList(),
-                      onChanged: (val) {
-                        if (val != null) {
-                          ref.read(selectedNeighborhoodProvider.notifier).state = val;
-                        }
-                      },
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    locationAsync.when(
+                      data: (location) => location.isFallback
+                          ? 'Nekemte center'
+                          : 'Current location',
+                      loading: () => 'Getting your location...',
+                      error: (_, _) => 'Nekemte center',
                     ),
-                  ],
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleLarge?.copyWith(fontSize: 16),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -76,7 +81,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.history, color: SimboTheme.secondaryCharcoal),
+            tooltip: 'Orders',
+            icon: const Icon(
+              Icons.history,
+              color: SimboTheme.secondaryCharcoal,
+            ),
             onPressed: () {
               Navigator.push(
                 context,
@@ -85,316 +94,168 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             },
           ),
           IconButton(
+            tooltip: 'Log out',
             icon: const Icon(Icons.logout, color: SimboTheme.errorRed),
-            onPressed: () {
-              ref.read(authProvider.notifier).logout();
-            },
+            onPressed: () => ref.read(authProvider.notifier).logout(),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(restaurantsProvider);
-        },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16.0),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Search Bar
               TextField(
-                decoration: InputDecoration(
-                  hintText: 'Search restaurants or dishes...',
-                  prefixIcon: const Icon(Icons.search, color: SimboTheme.textMuted),
-                  fillColor: Colors.grey[100],
+                decoration: const InputDecoration(
+                  hintText: 'Search products, hotels, or restaurants',
+                  prefixIcon: Icon(Icons.search, color: SimboTheme.textMuted),
                 ),
-                onChanged: (val) {
-                  ref.read(searchQueryProvider.notifier).state = val;
-                },
+                onChanged: (val) =>
+                    ref.read(searchQueryProvider.notifier).state = val,
               ),
-              const SizedBox(height: 24),
-
-              // Addis Banners
-              Container(
-                height: 150,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [SimboTheme.secondaryCharcoal, Color(0xFF423833)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: -20,
-                      bottom: -20,
-                      child: Icon(
-                        Icons.coffee_maker,
-                        size: 160,
-                        color: SimboTheme.primaryGold.withOpacity(0.08),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: SimboTheme.primaryGold,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Text(
-                              'COFFEE SPECIALS',
-                              style: TextStyle(
-                                color: SimboTheme.secondaryCharcoal,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Tomoca Coffee Ceremony',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const Text(
-                            'Fresh roast macchiato delivered to your gate.',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Categories Quick Filter
-              const Text(
-                'Explore Food Categories',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SimboTheme.textDark),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              _LocationSummary(locationAsync: locationAsync),
+              const SizedBox(height: 16),
               SizedBox(
-                height: 48,
+                height: 42,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _categories.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
-                    final cat = _categories[index];
-                    final isSelected = _activeCategory == cat['name'];
-                    return FilterChip(
-                      selected: isSelected,
+                    final category = _categories[index];
+                    final selected = _activeCategory == category;
+                    return ChoiceChip(
+                      selected: selected,
                       showCheckmark: false,
-                      label: Row(
-                        children: [
-                          Text(cat['icon']!),
-                          const SizedBox(width: 6),
-                          Text(cat['name']!),
-                        ],
-                      ),
-                      labelStyle: TextStyle(
-                        color: isSelected ? SimboTheme.surfaceWhite : SimboTheme.textDark,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      label: Text(category),
                       selectedColor: SimboTheme.secondaryCharcoal,
-                      backgroundColor: Colors.grey[100],
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide.none,
+                      backgroundColor: SimboTheme.surfaceWhite,
+                      labelStyle: TextStyle(
+                        color: selected
+                            ? SimboTheme.surfaceWhite
+                            : SimboTheme.textDark,
+                        fontWeight: FontWeight.w700,
                       ),
-                      onSelected: (selected) {
-                        setState(() {
-                          _activeCategory = cat['name']!;
-                        });
-                        ref.read(searchQueryProvider.notifier).state = 
-                            cat['name'] == 'All' ? '' : cat['name']!;
+                      side: const BorderSide(color: Color(0xFFE2E8F0)),
+                      onSelected: (_) {
+                        setState(() => _activeCategory = category);
+                        ref.read(searchQueryProvider.notifier).state =
+                            category == 'All' ? '' : category;
                       },
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // Restaurant Header
-              const Text(
-                'Popular in Addis Ababa',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: SimboTheme.textDark),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Near you in Nekemte',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: SimboTheme.textDark,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      ref.invalidate(customerLocationProvider);
+                      ref.invalidate(restaurantsProvider);
+                    },
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Refresh'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-
-              // Restaurants List Loader
-              restaurantsAsync.when(
-                data: (restaurants) {
-                  if (restaurants.isEmpty) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 40.0),
+              const SizedBox(height: 8),
+              Expanded(
+                child: restaurantsAsync.when(
+                  data: (restaurants) {
+                    if (restaurants.isEmpty) {
+                      return const Center(
                         child: Text(
-                          'No restaurants found in this area.',
+                          'No nearby hotels or restaurants found.',
                           style: TextStyle(color: SimboTheme.textMuted),
                         ),
-                      ),
-                    );
-                  }
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: restaurants.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 16),
-                    itemBuilder: (context, index) {
-                      final rest = restaurants[index];
-                      return GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => RestaurantDetailsScreen(restaurantId: rest.id),
-                            ),
-                          );
-                        },
-                        child: Card(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ClipRRect(
-                                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                                child: Image.network(
-                                  rest.coverImage,
-                                  height: 160,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    height: 160,
-                                    color: Colors.grey[200],
-                                    child: const Icon(Icons.image, size: 40, color: Colors.grey),
+                      );
+                    }
+
+                    return RefreshIndicator(
+                      onRefresh: () async {
+                        ref.invalidate(customerLocationProvider);
+                        ref.invalidate(restaurantsProvider);
+                      },
+                      child: ListView.separated(
+                        padding: EdgeInsets.only(
+                          top: 4,
+                          bottom: cart.items.isNotEmpty ? 96 : 24,
+                        ),
+                        itemCount: restaurants.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final restaurant = restaurants[index];
+                          final location = locationAsync.valueOrNull;
+                          final distanceKm = location == null
+                              ? null
+                              : LocationService.distanceInKm(
+                                  location.latitude,
+                                  location.longitude,
+                                  restaurant.latitude,
+                                  restaurant.longitude,
+                                );
+                          return _RestaurantRowCard(
+                            restaurant: restaurant,
+                            distanceKm: distanceKm,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => RestaurantDetailsScreen(
+                                    restaurantId: restaurant.id,
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.all(16.0),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            rest.name,
-                                            style: const TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        Row(
-                                          children: [
-                                            const Icon(Icons.star, color: SimboTheme.primaryGold, size: 18),
-                                            const SizedBox(width: 2),
-                                            Text(
-                                              rest.rating.toString(),
-                                              style: const TextStyle(fontWeight: FontWeight.bold),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      rest.description,
-                                      style: const TextStyle(color: SimboTheme.textMuted, fontSize: 13),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Row(
-                                      children: [
-                                        Icon(Icons.schedule, color: Colors.grey[600], size: 16),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          rest.deliveryTimeRange,
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                        ),
-                                        const SizedBox(width: 16),
-                                        Icon(Icons.delivery_dining, color: Colors.grey[600], size: 16),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${rest.deliveryFee.toInt()} ETB',
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                        ),
-                                        const SizedBox(width: 16),
-                                        Icon(Icons.place_outlined, color: Colors.grey[600], size: 16),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          rest.neighborhood,
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                        ),
-                                      ],
-                                    )
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-                loading: () => const Center(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40.0),
-                    child: CircularProgressIndicator(color: SimboTheme.primaryGold),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    );
+                  },
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(
+                      color: SimboTheme.primaryGold,
+                    ),
                   ),
-                ),
-                error: (err, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 40.0),
-                    child: Text('Error loading restaurants: $err'),
-                  ),
+                  error: (err, _) =>
+                      Center(child: Text('Error loading restaurants: $err')),
                 ),
               ),
-              
-              // Spacing at bottom for persistent cart bar
-              if (cart.items.isNotEmpty) const SizedBox(height: 80),
             ],
           ),
         ),
       ),
-      // Persistent Cart Indicator at bottom
       bottomSheet: cart.items.isNotEmpty
           ? Container(
-              color: Colors.transparent,
+              color: SimboTheme.backgroundLight,
               padding: const EdgeInsets.all(16.0),
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: SimboTheme.primaryGold,
                   foregroundColor: SimboTheme.secondaryCharcoal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
-                onPressed: () {
-                  // Navigate to Checkout directly, or show cart drawer
-                  ref.read(cartStatusProvider).openCheckout(context);
-                },
+                onPressed: () =>
+                    ref.read(cartStatusProvider).openCheckout(context),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -403,14 +264,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         const Icon(Icons.shopping_bag_outlined),
                         const SizedBox(width: 8),
                         Text(
-                          '${cart.items.fold<int>(0, (sum, i) => sum + i.quantity)} Items in Cart',
+                          '${cart.items.fold<int>(0, (sum, i) => sum + i.quantity)} items',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
-                    Text(
-                      'Checkout (${cart.total.toInt()} ETB)',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    Flexible(
+                      child: Text(
+                        'Checkout - ${cart.total.toInt()} ETB',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
@@ -421,7 +286,207 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-// Quick state helper for checkout routing
+class _LocationSummary extends StatelessWidget {
+  final AsyncValue<CustomerLocation> locationAsync;
+
+  const _LocationSummary({required this.locationAsync});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SimboTheme.secondaryCharcoal,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.delivery_dining,
+            color: SimboTheme.primaryGold,
+            size: 30,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: locationAsync.when(
+              data: (location) => Text(
+                location.isFallback
+                    ? 'Using Nekemte center to find nearby restaurants and couriers.'
+                    : 'Finding nearby restaurants and available couriers from your location.',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              loading: () => const Text(
+                'Getting your location before showing nearby restaurants.',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              error: (_, _) => const Text(
+                'Location unavailable. Showing restaurants around Nekemte center.',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RestaurantRowCard extends StatelessWidget {
+  final Restaurant restaurant;
+  final double? distanceKm;
+  final VoidCallback onTap;
+
+  const _RestaurantRowCard({
+    required this.restaurant,
+    required this.distanceKm,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 112,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: SimboTheme.surfaceWhite,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                restaurant.coverImage,
+                width: 96,
+                height: 96,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  width: 96,
+                  height: 96,
+                  color: Colors.grey[200],
+                  child: const Icon(Icons.restaurant, color: Colors.grey),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    restaurant.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    restaurant.description,
+                    style: const TextStyle(
+                      color: SimboTheme.textMuted,
+                      fontSize: 12,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star,
+                        color: SimboTheme.primaryGold,
+                        size: 15,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        restaurant.rating.toString(),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Icon(
+                        Icons.schedule,
+                        color: SimboTheme.textMuted,
+                        size: 15,
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          restaurant.deliveryTimeRange,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  distanceKm == null
+                      ? '-- km'
+                      : '${distanceKm!.toStringAsFixed(1)} km',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: SimboTheme.accentGreen,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: SimboTheme.primaryGold.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${restaurant.deliveryFee.toInt()} ETB',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 final cartStatusProvider = Provider((ref) => CartStatusHelper());
 
 class CartStatusHelper {

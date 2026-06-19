@@ -1,5 +1,5 @@
 import 'dart:developer';
-import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_client.dart';
 
 class SocketClient {
@@ -7,9 +7,9 @@ class SocketClient {
   factory SocketClient() => _instance;
   SocketClient._internal();
 
-  IO.Socket? _socket;
+  io.Socket? _socket;
 
-  IO.Socket get socket {
+  io.Socket get socket {
     if (_socket == null) {
       _init();
     }
@@ -18,10 +18,12 @@ class SocketClient {
 
   void _init() {
     final serverUrl = ApiClient().baseUrl;
-    _socket = IO.io(serverUrl, IO.OptionBuilder()
-      .setTransports(['websocket'])
-      .disableAutoConnect()
-      .build()
+    _socket = io.io(
+      serverUrl,
+      io.OptionBuilder()
+          .setTransports(['websocket'])
+          .disableAutoConnect()
+          .build(),
     );
 
     _socket!.onConnect((_) {

@@ -29,6 +29,8 @@ connectRedis().then(() => {
 // Routes
 
 // Auth
+app.post('/api/auth/request-otp', authController.requestOtp);
+app.post('/api/auth/verify-otp', authController.verifyOtp);
 app.post('/api/auth/register', authController.register);
 app.post('/api/auth/login', authController.login);
 app.get('/api/auth/me', authenticateToken as any, authController.getMe);

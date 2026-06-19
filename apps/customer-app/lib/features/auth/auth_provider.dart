@@ -12,12 +12,7 @@ class AuthState {
   final Map<String, dynamic>? user;
   final String? errorMessage;
 
-  AuthState({
-    required this.status,
-    this.token,
-    this.user,
-    this.errorMessage,
-  });
+  AuthState({required this.status, this.token, this.user, this.errorMessage});
 
   AuthState copyWith({
     AuthStatus? status,
@@ -63,7 +58,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           return;
         }
       }
-      
+
       // If verification failed or no token
       await _clearSession();
       state = AuthState(status: AuthStatus.unauthenticated);
@@ -75,12 +70,36 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<bool> requestOtp(String phone) async {
     state = state.copyWith(status: AuthStatus.loading);
     try {
-      final response = await _api.post('/api/auth/login', {
-        'email': email,
-        'password': password,
+      final response = await _api.post('/api/auth/request-otp', {
+        'phone': phone,
+      }, authenticated: false);
+
+      if (response.statusCode == 200) {
+        state = AuthState(status: AuthStatus.unauthenticated);
+        return true;
+      }
+
+      final err = jsonDecode(response.body)['error'] ?? 'Could not send OTP';
+      state = AuthState(status: AuthStatus.unauthenticated, errorMessage: err);
+      return false;
+    } catch (e) {
+      state = AuthState(
+        status: AuthStatus.unauthenticated,
+        errorMessage: 'Network connection error',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> verifyOtp(String phone, String otp) async {
+    state = state.copyWith(status: AuthStatus.loading);
+    try {
+      final response = await _api.post('/api/auth/verify-otp', {
+        'phone': phone,
+        'otp': otp,
       }, authenticated: false);
 
       if (response.statusCode == 200) {
@@ -101,51 +120,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
         SocketClient().joinUserRoom(userData['id']);
         return true;
       } else {
-        final err = jsonDecode(response.body)['error'] ?? 'Invalid credentials';
-        state = AuthState(status: AuthStatus.unauthenticated, errorMessage: err);
-        return false;
-      }
-    } catch (e) {
-      state = AuthState(status: AuthStatus.unauthenticated, errorMessage: 'Network connection error');
-      return false;
-    }
-  }
-
-  Future<bool> register(String name, String email, String phone, String password) async {
-    state = state.copyWith(status: AuthStatus.loading);
-    try {
-      final response = await _api.post('/api/auth/register', {
-        'name': name,
-        'email': email,
-        'phone': phone,
-        'password': password,
-        'role': 'CUSTOMER',
-      }, authenticated: false);
-
-      if (response.statusCode == 201) {
-        final body = jsonDecode(response.body);
-        final token = body['token'];
-        final userData = body['user'];
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('auth_token', token);
-        await prefs.setString('auth_user', jsonEncode(userData));
-
-        state = AuthState(
-          status: AuthStatus.authenticated,
-          token: token,
-          user: userData,
-        );
-
-        SocketClient().joinUserRoom(userData['id']);
-        return true;
-      } else {
         final err = jsonDecode(response.body)['error'] ?? 'Registration failed';
-        state = AuthState(status: AuthStatus.unauthenticated, errorMessage: err);
+        state = AuthState(
+          status: AuthStatus.unauthenticated,
+          errorMessage: err,
+        );
         return false;
       }
     } catch (e) {
-      state = AuthState(status: AuthStatus.unauthenticated, errorMessage: 'Network connection error');
+      state = AuthState(
+        status: AuthStatus.unauthenticated,
+        errorMessage: 'Network connection error',
+      );
       return false;
     }
   }

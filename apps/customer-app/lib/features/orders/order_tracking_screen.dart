@@ -1,3 +1,5 @@
+// ignore_for_file: use_null_aware_elements
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'order_model.dart';
@@ -68,7 +70,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   }
 
   // Simulate order status changes directly from mock admin actions
-  Future<void> _simulateStatusUpdate(String status, {String? paymentStatus}) async {
+  Future<void> _simulateStatusUpdate(
+    String status, {
+    String? paymentStatus,
+  }) async {
     try {
       await ApiClient().patch('/api/orders/${widget.orderId}/status', {
         'status': status,
@@ -100,7 +105,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator(color: SimboTheme.primaryGold)),
+        body: Center(
+          child: CircularProgressIndicator(color: SimboTheme.primaryGold),
+        ),
       );
     }
 
@@ -117,10 +124,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       appBar: AppBar(
         title: const Text('Track Order'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _fetchOrder,
-          )
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _fetchOrder),
         ],
       ),
       body: SingleChildScrollView(
@@ -134,19 +138,25 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               child: Stack(
                 children: [
                   // Vector Grid / Path Lines
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: GridPainter(),
-                    ),
-                  ),
+                  Positioned.fill(child: CustomPaint(painter: GridPainter())),
                   // Restaurant Pin
                   const Positioned(
                     left: 50,
                     top: 80,
                     child: Column(
                       children: [
-                        Icon(Icons.restaurant, color: SimboTheme.secondaryCharcoal, size: 28),
-                        Text('Kitchen', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        Icon(
+                          Icons.restaurant,
+                          color: SimboTheme.secondaryCharcoal,
+                          size: 28,
+                        ),
+                        Text(
+                          'Kitchen',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -156,8 +166,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     bottom: 40,
                     child: Column(
                       children: [
-                        const Icon(Icons.home, color: SimboTheme.accentGreen, size: 30),
-                        Text(_order!.neighborhood, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        const Icon(
+                          Icons.home,
+                          color: SimboTheme.accentGreen,
+                          size: 30,
+                        ),
+                        Text(
+                          _order!.neighborhood,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -169,8 +189,19 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                       top: activeStep == 4 ? 120 : 90,
                       child: const Column(
                         children: [
-                          Icon(Icons.delivery_dining, color: SimboTheme.primaryGold, size: 36),
-                          Text('Courier', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: SimboTheme.primaryGold)),
+                          Icon(
+                            Icons.delivery_dining,
+                            color: SimboTheme.primaryGold,
+                            size: 36,
+                          ),
+                          Text(
+                            'Courier',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: SimboTheme.primaryGold,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -186,40 +217,85 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 children: [
                   Text(
                     _order!.restaurantName,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   Text(
                     'Order ID: ${_order!.id.substring(0, 8)}... | Status: ${_order!.status}',
-                    style: const TextStyle(color: SimboTheme.textMuted, fontSize: 12),
+                    style: const TextStyle(
+                      color: SimboTheme.textMuted,
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 24),
 
                   // Visual Steps
-                  _buildTrackStep(0, 'Order Placed', 'Sent to restaurant', activeStep),
-                  _buildTrackStep(1, 'Order Confirmed', 'Accepted by kitchen', activeStep),
-                  _buildTrackStep(2, 'Preparing Food', 'Chef is cooking your meal', activeStep),
-                  _buildTrackStep(3, 'Out for Delivery', 'Courier is on the way to landmark', activeStep),
-                  _buildTrackStep(4, 'Delivered', 'Enjoy your food!', activeStep),
+                  _buildTrackStep(
+                    0,
+                    'Order Placed',
+                    'Sent to restaurant',
+                    activeStep,
+                  ),
+                  _buildTrackStep(
+                    1,
+                    'Order Confirmed',
+                    'Accepted by kitchen',
+                    activeStep,
+                  ),
+                  _buildTrackStep(
+                    2,
+                    'Preparing Food',
+                    'Chef is cooking your meal',
+                    activeStep,
+                  ),
+                  _buildTrackStep(
+                    3,
+                    'Out for Delivery',
+                    'Courier is on the way to landmark',
+                    activeStep,
+                  ),
+                  _buildTrackStep(
+                    4,
+                    'Delivered',
+                    'Enjoy your food!',
+                    activeStep,
+                  ),
 
                   const Divider(height: 40),
 
                   // Delivery Address
-                  const Text('Delivery Landmark Address', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Delivery Landmark Address',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 4),
-                  Text('${_order!.neighborhood} - ${_order!.landmark}', style: const TextStyle(color: SimboTheme.textMuted)),
+                  Text(
+                    '${_order!.neighborhood} - ${_order!.landmark}',
+                    style: const TextStyle(color: SimboTheme.textMuted),
+                  ),
 
                   const SizedBox(height: 16),
 
                   // Payment Details
-                  const Text('Payment Details', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Text(
+                    'Payment Details',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 4),
-                  Text('Method: ${_order!.paymentMethod} | Status: ${_order!.paymentStatus}', style: const TextStyle(color: SimboTheme.textMuted)),
+                  Text(
+                    'Method: ${_order!.paymentMethod} | Status: ${_order!.paymentStatus}',
+                    style: const TextStyle(color: SimboTheme.textMuted),
+                  ),
 
                   const Divider(height: 40),
 
                   // Real-time Simulator Panel
                   Theme(
-                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    data: Theme.of(
+                      context,
+                    ).copyWith(dividerColor: Colors.transparent),
                     child: ExpansionTile(
                       title: const Row(
                         children: [
@@ -227,11 +303,17 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                           SizedBox(width: 8),
                           Text(
                             'Real-Time Simulator Panel',
-                            style: TextStyle(fontWeight: FontWeight.bold, color: SimboTheme.secondaryCharcoal),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: SimboTheme.secondaryCharcoal,
+                            ),
                           ),
                         ],
                       ),
-                      subtitle: const Text('Change statuses to test WebSockets & Redis Pub/Sub', style: TextStyle(fontSize: 11)),
+                      subtitle: const Text(
+                        'Change statuses to test WebSockets & Redis Pub/Sub',
+                        style: TextStyle(fontSize: 11),
+                      ),
                       children: [
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10.0),
@@ -241,19 +323,25 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                             children: [
                               ActionChip(
                                 label: const Text('Confirm Order'),
-                                onPressed: () => _simulateStatusUpdate('CONFIRMED'),
+                                onPressed: () =>
+                                    _simulateStatusUpdate('CONFIRMED'),
                               ),
                               ActionChip(
                                 label: const Text('Start Preparing'),
-                                onPressed: () => _simulateStatusUpdate('PREPARING'),
+                                onPressed: () =>
+                                    _simulateStatusUpdate('PREPARING'),
                               ),
                               ActionChip(
                                 label: const Text('Dispatch Courier'),
-                                onPressed: () => _simulateStatusUpdate('OUT_FOR_DELIVERY'),
+                                onPressed: () =>
+                                    _simulateStatusUpdate('OUT_FOR_DELIVERY'),
                               ),
                               ActionChip(
                                 label: const Text('Complete Delivery'),
-                                onPressed: () => _simulateStatusUpdate('DELIVERED', paymentStatus: 'PAID'),
+                                onPressed: () => _simulateStatusUpdate(
+                                  'DELIVERED',
+                                  paymentStatus: 'PAID',
+                                ),
                               ),
                             ],
                           ),
@@ -270,7 +358,12 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
     );
   }
 
-  Widget _buildTrackStep(int stepIndex, String title, String description, int activeStep) {
+  Widget _buildTrackStep(
+    int stepIndex,
+    String title,
+    String description,
+    int activeStep,
+  ) {
     final isDone = activeStep >= stepIndex;
     final isCurrent = activeStep == stepIndex;
 
@@ -298,7 +391,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               Container(
                 width: 2,
                 height: 35,
-                color: activeStep > stepIndex ? SimboTheme.accentGreen : Colors.grey[200],
+                color: activeStep > stepIndex
+                    ? SimboTheme.accentGreen
+                    : Colors.grey[200],
               ),
           ],
         ),
@@ -311,7 +406,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 title,
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: isDone ? SimboTheme.secondaryCharcoal : Colors.grey[400],
+                  color: isDone
+                      ? SimboTheme.secondaryCharcoal
+                      : Colors.grey[400],
                 ),
               ),
               Text(
@@ -345,7 +442,7 @@ class GridPainter extends CustomPainter {
 
     // Draw routing path
     final pathPaint = Paint()
-      ..color = SimboTheme.primaryGold.withOpacity(0.5)
+      ..color = SimboTheme.primaryGold.withValues(alpha: 0.5)
       ..strokeWidth = 3.0
       ..style = PaintingStyle.stroke;
 
