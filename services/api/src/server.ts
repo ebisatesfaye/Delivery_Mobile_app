@@ -2,8 +2,9 @@ import './utils/env';
 import express from 'express';
 import cors from 'cors';
 import { createServer } from 'http';
-import { initSocket } from './utils/socket';
-import { connectRedis } from './utils/redis';
+import { getCorsOriginConfig, getIO, initSocket } from './utils/socket';
+import { connectRedis, disconnectRedis, getRedisStatus } from './utils/redis';
+import { prisma } from './utils/prisma';
 import { authenticateToken, requireRole } from './middleware/auth.middleware';
 import * as authController from './controllers/auth.controller';
 import * as restaurantController from './controllers/restaurant.controller';
@@ -15,20 +16,27 @@ import * as serviceController from './controllers/service.controller';
 import * as shopController from './controllers/shop.controller';
 
 const app = express();
+app.set('trust proxy', 1);
 const server = createServer(app);
 
 // Initialize Socket.io
 initSocket(server);
 
 // Middleware
-app.use(cors());
+app.use(
+  cors({
+    origin: getCorsOriginConfig(),
+  }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Connect to Redis for real-time pub/sub sync
-connectRedis().then(() => {
-  orderController.setupRedisSubscription();
-});
+// Connect to Redis for real-time pub/sub sync without blocking server boot
+connectRedis()
+  .then(() => orderController.setupRedisSubscription())
+  .catch((err) => {
+    console.error('Redis bootstrap error:', err);
+  });
 
 // Routes
 
@@ -83,15 +91,60 @@ app.patch('/api/orders/:id/status', orderController.updateOrderStatus);
 app.get('/api/payments/mock-checkout', paymentController.renderMockCheckout);
 app.post('/api/payments/mock-callback', paymentController.processMockCallback);
 
-// Health Check
-app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'OK', timestamp: new Date() });
+// Health Check & Root
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    service: 'yeroo-delivery-api',
+    status: 'OK',
+    timestamp: new Date().toISOString(),
+  });
 });
 
-const PORT = Number(process.env.PORT) || 3002;
+app.get('/health', (_req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    redis: getRedisStatus() ? 'connected' : 'fallback',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/health/ready', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.status(200).json({
+      status: 'READY',
+      database: 'connected',
+      redis: getRedisStatus() ? 'connected' : 'fallback',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(503).json({
+      status: 'UNAVAILABLE',
+      database: 'disconnected',
+      error: err?.message || 'Database check failed',
+    });
+  }
+});
+
+const PORT = Number(process.env.PORT) || 3001;
 server.listen({
   port: PORT,
   host: '0.0.0.0',
 }, () => {
   console.log(`Server running on http://0.0.0.0:${PORT}`);
 });
+
+async function shutdown(signal: string) {
+  console.log(`Received ${signal}, shutting down gracefully...`);
+  try {
+    getIO()?.close();
+  } catch (_) {}
+  server.close(async () => {
+    await Promise.allSettled([prisma.$disconnect(), disconnectRedis()]);
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));

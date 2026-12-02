@@ -1,6 +1,12 @@
 import { Request, Response } from 'express';
+import { DeliveryService } from '@prisma/client';
 import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+
+interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
 
 export const FALLBACK_SERVICES = [
   {
@@ -121,7 +127,7 @@ export async function getDeliveryServices(req: Request, res: Response) {
       ];
     }
 
-    let services = await prisma.deliveryService.findMany({
+    let services: DeliveryService[] = await prisma.deliveryService.findMany({
       where: filters,
       orderBy: { rating: 'desc' },
     });
@@ -130,7 +136,7 @@ export async function getDeliveryServices(req: Request, res: Response) {
     const userLng = lng !== undefined ? Number(lng) : NaN;
     if (!Number.isNaN(userLat) && !Number.isNaN(userLng)) {
       services = services.sort(
-        (a, b) =>
+        (a: DeliveryService, b: DeliveryService) =>
           haversineKm(userLat, userLng, a.latitude, a.longitude) -
           haversineKm(userLat, userLng, b.latitude, b.longitude),
       );
@@ -140,7 +146,7 @@ export async function getDeliveryServices(req: Request, res: Response) {
   } catch (error: any) {
     if (isMissingTableError(error)) {
       const { category, search } = req.query;
-      const filtered = FALLBACK_SERVICES.filter((svc) => {
+      const filtered = FALLBACK_SERVICES.filter((svc: (typeof FALLBACK_SERVICES)[number]) => {
         if (category && category !== 'ALL' && svc.category !== String(category).toUpperCase()) {
           return false;
         }
@@ -298,7 +304,7 @@ export async function unifiedSearch(req: Request, res: Response) {
           if (isMissingTableError(err)) {
             const lower = q.toLowerCase();
             return FALLBACK_SERVICES.filter(
-              (s) =>
+              (s: (typeof FALLBACK_SERVICES)[number]) =>
                 s.name.toLowerCase().includes(lower) ||
                 s.description.toLowerCase().includes(lower) ||
                 s.providerName.toLowerCase().includes(lower) ||
@@ -347,10 +353,14 @@ export async function unifiedSearch(req: Request, res: Response) {
 
     if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
       restaurants = [...restaurantsRaw].sort(
-        (a, b) => haversineKm(lat, lng, a.latitude, a.longitude) - haversineKm(lat, lng, b.latitude, b.longitude),
+        (a: GeoPoint, b: GeoPoint) =>
+          haversineKm(lat, lng, a.latitude, a.longitude) -
+          haversineKm(lat, lng, b.latitude, b.longitude),
       );
       services = [...servicesRaw].sort(
-        (a, b) => haversineKm(lat, lng, a.latitude, a.longitude) - haversineKm(lat, lng, b.latitude, b.longitude),
+        (a: GeoPoint, b: GeoPoint) =>
+          haversineKm(lat, lng, a.latitude, a.longitude) -
+          haversineKm(lat, lng, b.latitude, b.longitude),
       );
     }
 

@@ -3,12 +3,25 @@ import { Server as HttpServer } from 'http';
 
 let ioInstance: SocketServer | null = null;
 
+export function getCorsOriginConfig(): string | string[] {
+  const raw = process.env.CORS_ORIGIN?.trim();
+  if (!raw || raw === '*') {
+    return '*';
+  }
+  const origins = raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  return origins.length > 0 ? origins : '*';
+}
+
 export function initSocket(server: HttpServer) {
   ioInstance = new SocketServer(server, {
     cors: {
-      origin: '*',
-      methods: ['GET', 'POST']
-    }
+      origin: getCorsOriginConfig(),
+      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    },
+    transports: ['websocket', 'polling'],
   });
 
   ioInstance.on('connection', (socket) => {

@@ -1,14 +1,15 @@
 import { Response } from 'express';
+import { MenuItemAddon, MenuVariant, Prisma } from '@prisma/client';
 import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import { emitOrderUpdate } from '../utils/socket';
-import { redisPublisher, redisSubscriber, getRedisStatus } from '../utils/redis';
+import { publishOrFallback, redisSubscriber, getRedisStatus } from '../utils/redis';
 
 // Setup Redis subscriber listener to broadcast updates received from other backend nodes (if any)
 export async function setupRedisSubscription() {
   if (getRedisStatus()) {
     try {
-      await redisSubscriber.subscribe('order_updates', (message) => {
+      await redisSubscriber.subscribe('order_updates', (message: string) => {
         const { orderId, status, data } = JSON.parse(message);
         emitOrderUpdate(orderId, status, data);
       });
@@ -86,7 +87,7 @@ export async function createOrder(req: AuthenticatedRequest, res: Response) {
       }
     }
 
-    const createdOrders = await prisma.$transaction(async (tx) => {
+    const createdOrders = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const ordersList: any[] = [];
 
       for (const group of groups.values()) {
@@ -109,7 +110,7 @@ export async function createOrder(req: AuthenticatedRequest, res: Response) {
             let variantName: string | null = null;
 
             if (item.variantId) {
-              const variant = menuItem.variants.find((v) => v.id === item.variantId);
+              const variant = menuItem.variants.find((v: MenuVariant) => v.id === item.variantId);
               if (!variant) throw new Error(`Variant not found: ${item.variantId}`);
               itemPrice += variant.additionalPrice;
               variantName = variant.name;
@@ -120,7 +121,7 @@ export async function createOrder(req: AuthenticatedRequest, res: Response) {
 
             if (item.addonIds && Array.isArray(item.addonIds)) {
               for (const addonId of item.addonIds) {
-                const addon = menuItem.addons.find((a) => a.id === addonId);
+                const addon = menuItem.addons.find((a: MenuItemAddon) => a.id === addonId);
                 if (!addon) throw new Error(`Addon not found: ${addonId}`);
                 itemTotal += addon.price;
                 addonsData.push({ name: addon.name, price: addon.price });
@@ -236,8 +237,13 @@ export async function createOrder(req: AuthenticatedRequest, res: Response) {
 
     let checkoutUrl = null;
     if (paymentMethod === 'TELEBIRR' || paymentMethod === 'CHAPA') {
-      const port = process.env.PORT || 3001;
-      checkoutUrl = `http://localhost:${port}/api/payments/mock-checkout?orderId=${primaryOrder.id}&method=${paymentMethod}`;
+      const envPublicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
+      const baseUrl = envPublicUrl
+        ? envPublicUrl.replace(/\/$/, '')
+        : typeof req.get === 'function' && req.get('host')
+          ? `${req.protocol || 'http'}://${req.get('host')}`
+          : `http://localhost:${process.env.PORT || 3001}`;
+      checkoutUrl = `${baseUrl}/api/payments/mock-checkout?orderId=${primaryOrder.id}&method=${paymentMethod}`;
     }
 
     for (const ord of createdOrders) {
@@ -246,11 +252,9 @@ export async function createOrder(req: AuthenticatedRequest, res: Response) {
         status: ord.status,
         data: ord,
       };
-      if (getRedisStatus()) {
-        await redisPublisher.publish('order_updates', JSON.stringify(updatePayload));
-      } else {
-        emitOrderUpdate(ord.id, ord.status, ord);
-      }
+      await publishOrFallback('order_updates', updatePayload, () =>
+        emitOrderUpdate(ord.id, ord.status, ord),
+      );
     }
 
     return res.status(201).json({
@@ -403,11 +407,9 @@ export async function updateOrderStatus(req: AuthenticatedRequest, res: Response
       data: formattedOrder,
     };
 
-    if (getRedisStatus()) {
-      await redisPublisher.publish('order_updates', JSON.stringify(updatePayload));
-    } else {
-      emitOrderUpdate(updatedOrder.id, updatedOrder.status, formattedOrder);
-    }
+    await publishOrFallback('order_updates', updatePayload, () =>
+      emitOrderUpdate(updatedOrder.id, updatedOrder.status, formattedOrder),
+    );
 
     return res.status(200).json(formattedOrder);
   } catch (error: any) {

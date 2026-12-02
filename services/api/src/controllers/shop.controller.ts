@@ -1,6 +1,25 @@
 import { Request, Response } from 'express';
+import { Prisma, ShopVendor } from '@prisma/client';
 import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+
+type ShopProductWithVendor = Prisma.ShopProductGetPayload<{
+  include: {
+    vendor: {
+      select: {
+        id: true;
+        name: true;
+        neighborhood: true;
+        landmark: true;
+        latitude: true;
+        longitude: true;
+        rating: true;
+        deliveryTimeRange: true;
+        deliveryFee: true;
+      };
+    };
+  };
+}>;
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -43,7 +62,7 @@ export async function getShopVendors(req: Request, res: Response) {
       ];
     }
 
-    let vendors = await prisma.shopVendor.findMany({
+    let vendors: ShopVendor[] = await prisma.shopVendor.findMany({
       where: filters,
       orderBy: { rating: 'desc' },
     });
@@ -52,7 +71,7 @@ export async function getShopVendors(req: Request, res: Response) {
     const userLng = lng !== undefined ? Number(lng) : NaN;
     if (!Number.isNaN(userLat) && !Number.isNaN(userLng)) {
       vendors = vendors.sort(
-        (a, b) =>
+        (a: ShopVendor, b: ShopVendor) =>
           haversineKm(userLat, userLng, a.latitude, a.longitude) -
           haversineKm(userLat, userLng, b.latitude, b.longitude),
       );
@@ -91,16 +110,16 @@ export async function getShopVendorById(req: Request, res: Response) {
 
 export async function getShopCategories(_req: Request, res: Response) {
   try {
-    const rows = await prisma.shopProduct.findMany({
+    const rows: Array<{ category: string }> = await prisma.shopProduct.findMany({
       where: { active: true, inStock: true, vendor: { active: true } },
       select: { category: true },
       distinct: ['category'],
     });
 
-    const dynamic = rows.map((r) => r.category).filter(Boolean);
-    const coreSet = new Set(CORE_CATEGORIES.map((c) => c.toLowerCase()));
+    const dynamic: string[] = rows.map((r: { category: string }) => r.category).filter(Boolean);
+    const coreSet = new Set(CORE_CATEGORIES.map((c: string) => c.toLowerCase()));
     const extra = dynamic.filter(
-      (cat) =>
+      (cat: string) =>
         !coreSet.has(cat.toLowerCase()) &&
         cat.toLowerCase() !== 'all' &&
         cat.toLowerCase() !== 'more',
@@ -155,7 +174,7 @@ export async function getShopProducts(req: Request, res: Response) {
       ];
     }
 
-    let products = await prisma.shopProduct.findMany({
+    let products: ShopProductWithVendor[] = await prisma.shopProduct.findMany({
       where: filters,
       include: {
         vendor: {
@@ -178,7 +197,7 @@ export async function getShopProducts(req: Request, res: Response) {
     const userLat = lat !== undefined ? Number(lat) : NaN;
     const userLng = lng !== undefined ? Number(lng) : NaN;
     if (!Number.isNaN(userLat) && !Number.isNaN(userLng)) {
-      products = products.sort((a, b) => {
+      products = products.sort((a: ShopProductWithVendor, b: ShopProductWithVendor) => {
         const popularDiff = Number(b.isPopular) - Number(a.isPopular);
         if (popularDiff !== 0) return popularDiff;
         const distDiff =

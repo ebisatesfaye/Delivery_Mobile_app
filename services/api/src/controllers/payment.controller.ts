@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../utils/prisma';
 import { emitOrderUpdate } from '../utils/socket';
-import { redisPublisher, getRedisStatus } from '../utils/redis';
+import { publishOrFallback } from '../utils/redis';
 
 export async function renderMockCheckout(req: Request, res: Response) {
   const { orderId, method } = req.query;
@@ -218,11 +218,9 @@ export async function processMockCallback(req: Request, res: Response) {
       data: formattedOrder
     };
 
-    if (getRedisStatus()) {
-      await redisPublisher.publish('order_updates', JSON.stringify(updatePayload));
-    } else {
-      emitOrderUpdate(order.id, order.status, formattedOrder);
-    }
+    await publishOrFallback('order_updates', updatePayload, () =>
+      emitOrderUpdate(order.id, order.status, formattedOrder),
+    );
 
     // Return a page that can auto-close if in WebView, or redirect
     const statusText = isSuccess ? 'Payment Successful!' : 'Payment Cancelled';

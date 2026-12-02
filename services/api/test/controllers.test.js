@@ -6,6 +6,8 @@ const bannerController = require('../dist/controllers/banner.controller');
 const shopController = require('../dist/controllers/shop.controller');
 const restaurantController = require('../dist/controllers/restaurant.controller');
 const orderController = require('../dist/controllers/order.controller');
+const { publishOrFallback } = require('../dist/utils/redis');
+const { getCorsOriginConfig } = require('../dist/utils/socket');
 
 function createMockRes() {
   return {
@@ -297,5 +299,95 @@ test('createOrder groups restaurant and shop items by source and getOrders forma
   } finally {
     prisma.$transaction = origTx;
     prisma.order.findMany = origFindOrders;
+  }
+});
+
+test('createOrder derives Render or request host checkoutUrl instead of hardcoded localhost', async () => {
+  const origTx = prisma.$transaction;
+  const origRenderUrl = process.env.RENDER_EXTERNAL_URL;
+  const origPublicUrl = process.env.PUBLIC_URL;
+
+  prisma.$transaction = async () => [
+    {
+      id: 'ord-pay-1',
+      status: 'PENDING',
+      customerId: 'u1',
+      items: [],
+    },
+  ];
+
+  try {
+    delete process.env.PUBLIC_URL;
+    process.env.RENDER_EXTERNAL_URL = 'https://yeroo-delivery-api.onrender.com/';
+    const renderRes = createMockRes();
+    await orderController.createOrder(
+      {
+        user: { id: 'u1', role: 'CUSTOMER', email: 'u1@simbo.local' },
+        protocol: 'https',
+        get: () => 'ignored.example.com',
+        body: {
+          restaurantId: 'r1',
+          paymentMethod: 'TELEBIRR',
+          neighborhood: 'Bake Jama',
+          landmark: 'Main Square',
+          items: [{ menuItemId: 'm1', restaurantId: 'r1', quantity: 1 }],
+        },
+      },
+      renderRes,
+    );
+    assert.equal(renderRes.statusCode, 201);
+    assert.equal(
+      renderRes.body.checkoutUrl,
+      'https://yeroo-delivery-api.onrender.com/api/payments/mock-checkout?orderId=ord-pay-1&method=TELEBIRR',
+    );
+
+    delete process.env.RENDER_EXTERNAL_URL;
+    const hostRes = createMockRes();
+    await orderController.createOrder(
+      {
+        user: { id: 'u1', role: 'CUSTOMER', email: 'u1@simbo.local' },
+        protocol: 'https',
+        get: (h) => (h.toLowerCase() === 'host' ? 'api.yeroo.app' : ''),
+        body: {
+          restaurantId: 'r1',
+          paymentMethod: 'CHAPA',
+          neighborhood: 'Bake Jama',
+          landmark: 'Main Square',
+          items: [{ menuItemId: 'm1', restaurantId: 'r1', quantity: 1 }],
+        },
+      },
+      hostRes,
+    );
+    assert.equal(hostRes.statusCode, 201);
+    assert.equal(
+      hostRes.body.checkoutUrl,
+      'https://api.yeroo.app/api/payments/mock-checkout?orderId=ord-pay-1&method=CHAPA',
+    );
+  } finally {
+    prisma.$transaction = origTx;
+    if (origRenderUrl === undefined) delete process.env.RENDER_EXTERNAL_URL;
+    else process.env.RENDER_EXTERNAL_URL = origRenderUrl;
+    if (origPublicUrl === undefined) delete process.env.PUBLIC_URL;
+    else process.env.PUBLIC_URL = origPublicUrl;
+  }
+});
+
+test('getCorsOriginConfig and publishOrFallback handle Render env configuration cleanly', async () => {
+  const origCors = process.env.CORS_ORIGIN;
+  try {
+    delete process.env.CORS_ORIGIN;
+    assert.equal(getCorsOriginConfig(), '*');
+
+    process.env.CORS_ORIGIN = 'https://admin.yeroo.app, https://yeroo.app';
+    assert.deepEqual(getCorsOriginConfig(), ['https://admin.yeroo.app', 'https://yeroo.app']);
+
+    let fallbackCalled = false;
+    await publishOrFallback('order_updates', { orderId: 'o1' }, () => {
+      fallbackCalled = true;
+    });
+    assert.equal(fallbackCalled, true);
+  } finally {
+    if (origCors === undefined) delete process.env.CORS_ORIGIN;
+    else process.env.CORS_ORIGIN = origCors;
   }
 });

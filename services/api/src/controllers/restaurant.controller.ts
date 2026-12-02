@@ -85,7 +85,7 @@ export async function getRestaurants(req: Request, res: Response) {
 
     if (!Number.isNaN(userLat) && !Number.isNaN(userLng)) {
       restaurants = restaurants.sort(
-        (a, b) =>
+        (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) =>
           haversineKm(userLat, userLng, a.latitude, a.longitude) -
           haversineKm(userLat, userLng, b.latitude, b.longitude),
       );

@@ -3,14 +3,23 @@
   "version": "1.0.0",
   "description": "Simbo Delivery Monorepo",
   "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "workspaces": [
     "services/api",
     "packages/shared-types"
   ],
   "scripts": {
+    "build": "npm run shared:build && npm run api:build",
+    "start": "npm run api:start",
     "api:dev": "npm run dev --workspace=services/api",
     "api:build": "npm run build --workspace=services/api",
     "api:start": "npm run start --workspace=services/api",
-    "shared:build": "npm run build --workspace=packages/shared-types"
+    "api:start:prod": "npm run start:prod --workspace=services/api",
+    "api:migrate:deploy": "npm run prisma:migrate:deploy --workspace=services/api",
+    "api:seed": "npm run prisma:seed --workspace=services/api",
+    "shared:build": "npm run build --workspace=packages/shared-types",
+    "test": "npm test --workspace=services/api"
   }
 }
