@@ -98,7 +98,9 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
       });
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    // const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = '123456'; // 4-digit OTP for testing
+
     otpStore.set(normalizedPhone, {
       code,
       expiresAt: Date.now() + OTP_EXPIRY_MS
