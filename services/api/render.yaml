@@ -6,7 +6,7 @@ services:
     region: frankfurt
     rootDir: .
     buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm run api:start:prod
+    startCommand: npm run start:prod
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
