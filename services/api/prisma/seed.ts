@@ -1,5 +1,10 @@
+import path from 'path';
+import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+
+// Load services/api/.env regardless of working directory while preserving pre-set env vars (e.g. Render Shell).
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const prisma = new PrismaClient();
 
@@ -704,6 +709,16 @@ const RESTAURANTS: RestaurantSeed[] = [
 ];
 
 async function main() {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) {
+    throw new Error('DATABASE_URL is not configured. Set it in services/api/.env or environment variables.');
+  }
+  let targetHost = 'configured database';
+  try {
+    targetHost = new URL(dbUrl).host || targetHost;
+  } catch (_) {}
+
+  console.log(`Connected target database host: ${targetHost}`);
   console.log('Clearing database...');
   await prisma.serviceRequest.deleteMany({});
   await prisma.deliveryService.deleteMany({});

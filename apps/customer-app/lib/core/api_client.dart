@@ -22,7 +22,9 @@ class ApiClient {
     try {
       if (Platform.isAndroid) {
         // Hotspot gateway IP for physical Android device; pass --dart-define=API_URL=http://127.0.0.1:3001 with adb reverse.
-        return 'http://10.42.0.1:$_port';
+        // return 'http://10.42.0.1:$_port';
+        return 'https://delivery-mobile-app.onrender.com/';
+  
       }
       if (Platform.isIOS) {
         return 'http://127.0.0.1:$_port';
