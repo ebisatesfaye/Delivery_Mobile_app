@@ -6,6 +6,12 @@ const bannerController = require('../dist/controllers/banner.controller');
 const shopController = require('../dist/controllers/shop.controller');
 const restaurantController = require('../dist/controllers/restaurant.controller');
 const orderController = require('../dist/controllers/order.controller');
+const authController = require('../dist/controllers/auth.controller');
+const notificationController = require('../dist/controllers/notification.controller');
+const {
+  FcmOtpDeliveryProvider,
+  createOtpDeliveryProvider,
+} = require('../dist/services/otpDelivery.service');
 const { publishOrFallback } = require('../dist/utils/redis');
 const { getCorsOriginConfig } = require('../dist/utils/socket');
 
@@ -389,5 +395,163 @@ test('getCorsOriginConfig and publishOrFallback handle Render env configuration 
   } finally {
     if (origCors === undefined) delete process.env.CORS_ORIGIN;
     else process.env.CORS_ORIGIN = origCors;
+  }
+});
+
+test('FcmOtpDeliveryProvider sends OTP in dev, blocks OTP in production, and selects provider by env', async () => {
+  let capturedPayload = null;
+  let prunedTokens = [];
+
+  const devProvider = new FcmOtpDeliveryProvider({
+    getNodeEnv: () => 'development',
+    lookupTokens: async () => ['token-device-1'],
+    sendFcm: async (payload) => {
+      capturedPayload = payload;
+      return { sentCount: 1, failureCount: 0, invalidTokens: ['stale-token'] };
+    },
+    pruneInvalidTokens: async (tokens) => {
+      prunedTokens = tokens;
+    },
+  });
+
+  const devRes = await devProvider.sendOtp({ phone: '+251911223344', code: '654321' });
+  assert.equal(devRes.delivered, true);
+  assert.equal(capturedPayload.data.type, 'OTP_VERIFICATION');
+  assert.equal(capturedPayload.data.otp, '654321');
+  assert.match(capturedPayload.body, /654321/);
+  assert.deepEqual(prunedTokens, ['stale-token']);
+
+  let prodFcmCalled = false;
+  const prodProvider = new FcmOtpDeliveryProvider({
+    getNodeEnv: () => 'production',
+    lookupTokens: async () => ['token-device-1'],
+    sendFcm: async () => {
+      prodFcmCalled = true;
+      return { sentCount: 1, failureCount: 0, invalidTokens: [] };
+    },
+  });
+
+  const prodRes = await prodProvider.sendOtp({ phone: '+251911223344', code: '654321' });
+  assert.equal(prodRes.delivered, false);
+  assert.equal(prodRes.skippedReason, 'DISABLED_IN_PRODUCTION');
+  assert.equal(prodFcmCalled, false);
+
+  assert.equal(createOtpDeliveryProvider('FCM').name, 'FCM');
+  assert.equal(createOtpDeliveryProvider('SMS').name, 'SMS');
+  assert.equal(createOtpDeliveryProvider('CONSOLE').name, 'CONSOLE');
+});
+
+test('requestOtp preserves stored OTP even when FCM fails and verifyOtp validates normally', async () => {
+  const origUserFindFirst = prisma.user.findFirst;
+  const origUserCreate = prisma.user.create;
+  const origTokenFindUnique = prisma.deviceToken.findUnique;
+  const origTokenUpsert = prisma.deviceToken.upsert;
+  const origTokenFindMany = prisma.deviceToken.findMany;
+  const origProvider = process.env.OTP_DELIVERY_PROVIDER;
+  const origEnv = process.env.NODE_ENV;
+
+  let storedRecord = null;
+  prisma.user.findFirst = async () => null;
+  prisma.user.create = async ({ data }) => ({
+    id: 'user-new-1',
+    createdAt: new Date(),
+    ...data,
+  });
+  prisma.deviceToken.findUnique = async () => null;
+  prisma.deviceToken.upsert = async (args) => {
+    storedRecord = args.create;
+    return storedRecord;
+  };
+  prisma.deviceToken.findMany = async () => [
+    { token: 'device_fcm_token_abcdefghijklmnopqrstuvwxyz' },
+  ];
+
+  try {
+    process.env.OTP_DELIVERY_PROVIDER = 'FCM';
+    process.env.NODE_ENV = 'development';
+
+    const reqRes = createMockRes();
+    await authController.requestOtp(
+      {
+        body: {
+          phone: '+251988776655',
+          fcmToken: 'device_fcm_token_abcdefghijklmnopqrstuvwxyz',
+          platform: 'ANDROID',
+        },
+      },
+      reqRes,
+    );
+
+    assert.equal(reqRes.statusCode, 200);
+    assert.equal(reqRes.body.alreadyRegistered, false);
+    assert.equal(reqRes.body.deliveryProvider, 'FCM');
+    // Even without Firebase Admin credentials configured, OTP stays stored and valid.
+    assert.equal(typeof reqRes.body.code, 'string');
+    assert.equal(reqRes.body.code.length, 6);
+
+    const verifyRes = createMockRes();
+    await authController.verifyOtp(
+      {
+        body: {
+          phone: '+251988776655',
+          otp: reqRes.body.code,
+          fcmToken: 'device_fcm_token_abcdefghijklmnopqrstuvwxyz',
+          platform: 'ANDROID',
+        },
+      },
+      verifyRes,
+    );
+
+    assert.equal(verifyRes.statusCode, 200);
+    assert.equal(verifyRes.body.isNewCustomer, true);
+    assert.ok(verifyRes.body.token);
+    assert.equal(storedRecord.userId, 'user-new-1');
+  } finally {
+    prisma.user.findFirst = origUserFindFirst;
+    prisma.user.create = origUserCreate;
+    prisma.deviceToken.findUnique = origTokenFindUnique;
+    prisma.deviceToken.upsert = origTokenUpsert;
+    prisma.deviceToken.findMany = origTokenFindMany;
+    if (origProvider === undefined) delete process.env.OTP_DELIVERY_PROVIDER;
+    else process.env.OTP_DELIVERY_PROVIDER = origProvider;
+    if (origEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = origEnv;
+  }
+});
+
+test('registerFcmToken enforces auth and binds token cleanly for authenticated users', async () => {
+  const origUserFindUnique = prisma.user.findUnique;
+  const origTokenFindUnique = prisma.deviceToken.findUnique;
+  const origTokenUpsert = prisma.deviceToken.upsert;
+
+  let upserted = null;
+  prisma.user.findUnique = async () => ({ id: 'u-auth-1', phone: '+251911000099' });
+  prisma.deviceToken.findUnique = async () => null;
+  prisma.deviceToken.upsert = async (args) => {
+    upserted = args.create;
+    return upserted;
+  };
+
+  try {
+    const unauthRes = createMockRes();
+    await notificationController.registerFcmToken({ body: { token: 'abc' } }, unauthRes);
+    assert.equal(unauthRes.statusCode, 401);
+
+    const okRes = createMockRes();
+    await notificationController.registerFcmToken(
+      {
+        user: { id: 'u-auth-1', role: 'CUSTOMER', email: 'u@simbo.local' },
+        body: { token: 'valid_fcm_token_1234567890123456', platform: 'IOS' },
+      },
+      okRes,
+    );
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(upserted.userId, 'u-auth-1');
+    assert.equal(upserted.platform, 'IOS');
+    assert.equal(upserted.phone, '+251911000099');
+  } finally {
+    prisma.user.findUnique = origUserFindUnique;
+    prisma.deviceToken.findUnique = origTokenFindUnique;
+    prisma.deviceToken.upsert = origTokenUpsert;
   }
 });

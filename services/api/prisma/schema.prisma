@@ -19,6 +19,22 @@ model User {
   addresses       Address[]
   orders          Order[]
   serviceRequests ServiceRequest[]
+  deviceTokens    DeviceToken[]
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  platform  String   @default("ANDROID") // ANDROID, IOS, WEB
+  phone     String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeen  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+  @@index([userId])
 }
 
 model Address {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1028112890482",
+    "project_id": "deliverymobileapp-312f0",
+    "storage_bucket": "deliverymobileapp-312f0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1028112890482:android:4529c9fda5ee6ee06e60eb",
+        "android_client_info": {
+          "package_name": "com.simbodelivery.customer_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyACsngrAjeFzHcMGE4eFvl-B5p9ABJAZvY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

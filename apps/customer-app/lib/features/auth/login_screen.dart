@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/fcm_service.dart';
 import '../../core/theme.dart';
 import 'auth_provider.dart';
 
@@ -15,11 +18,57 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _otpController = TextEditingController();
   final _nameController = TextEditingController();
 
+  StreamSubscription<OtpNotificationPayload>? _otpSub;
+  StreamSubscription<AuthorizationStatus>? _permSub;
+  String? _receivedPushOtp;
+
   // 0 = phone, 1 = otp, 2 = set name
   int _step = 0;
 
   @override
+  void initState() {
+    super.initState();
+    _initFcmListeners();
+  }
+
+  void _initFcmListeners() {
+    final fcm = FcmService();
+    _permSub = fcm.permissionStream.listen((_) {
+      if (mounted) setState(() {});
+    });
+    _otpSub = fcm.otpStream.listen((payload) {
+      if (!mounted) return;
+      _applyReceivedOtpPayload(payload);
+    });
+
+    final pending = fcm.consumePendingOtp();
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyReceivedOtpPayload(pending);
+      });
+    }
+  }
+
+  void _applyReceivedOtpPayload(OtpNotificationPayload payload) {
+    setState(() {
+      _receivedPushOtp = payload.code;
+      if (_phoneController.text.trim().isEmpty &&
+          payload.phone != null &&
+          payload.phone!.isNotEmpty) {
+        _phoneController.text = payload.phone!;
+      }
+      if (_step == 1 || payload.code.length == 6) {
+        _step = 1;
+        _otpController.text = payload.code;
+      }
+    });
+    _showInfo('Verification code ${payload.code} received via notification.');
+  }
+
+  @override
   void dispose() {
+    _otpSub?.cancel();
+    _permSub?.cancel();
     _phoneController.dispose();
     _otpController.dispose();
     _nameController.dispose();
@@ -43,6 +92,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
+    _receivedPushOtp = null;
+
     // requestOtp returns true  → OTP was sent (new / unregistered user)
     // requestOtp returns false → either direct login happened OR network error
     final otpSent = await ref.read(authProvider.notifier).requestOtp(phone);
@@ -57,11 +108,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     if (otpSent) {
+      final pending = FcmService().consumePendingOtp(phone: phone);
+      final prefillCode = pending?.code ?? _receivedPushOtp;
       setState(() {
         _step = 1;
-        _otpController.clear();
+        _otpController.text =
+            (prefillCode != null && prefillCode.length == 6) ? prefillCode : '';
       });
-      _showInfo('OTP sent — check the server console for the code.');
+      _showInfo(
+        FcmService().isFirebaseReady
+            ? 'OTP sent — check your push notification (or server console).'
+            : 'OTP sent — check the server console for the code.',
+      );
     }
   }
 
@@ -200,6 +258,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         _label('Phone Number'),
                         const SizedBox(height: 8),
                         _PhoneField(controller: _phoneController, enabled: !isLoading),
+                        if (FcmService().isFirebaseReady &&
+                            FcmService().permissionStatus ==
+                                AuthorizationStatus.denied) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: SimboTheme.primaryOrange
+                                    .withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.notifications_off_outlined,
+                                  color: SimboTheme.primaryOrange,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'Enable notifications to receive your OTP code automatically.',
+                                    style: TextStyle(
+                                      color: SimboTheme.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () async {
+                                    await FcmService().requestPermissions();
+                                    if (mounted) setState(() {});
+                                  },
+                                  child: const Text(
+                                    'Allow',
+                                    style: TextStyle(
+                                      color: SimboTheme.primaryOrange,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
 
                       // Step 1 — OTP

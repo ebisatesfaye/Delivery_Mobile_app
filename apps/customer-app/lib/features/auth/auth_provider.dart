@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api_client.dart';
+import '../../core/fcm_service.dart';
 import '../../core/socket_client.dart';
 
 enum AuthStatus { initial, loading, authenticated, unauthenticated, error }
@@ -65,6 +66,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             user: userData,
           );
           SocketClient().joinUserRoom(userData['id']);
+          FcmService().registerTokenWithBackend(authToken: token).ignore();
           return;
         }
       }
@@ -82,8 +84,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> requestOtp(String phone) async {
     state = state.copyWith(status: AuthStatus.loading, clearError: true);
     try {
+      final fcm = FcmService();
+      await fcm.initialize();
+      final fcmToken = await fcm.ensureToken();
+
       final response = await _api.post('/api/auth/request-otp', {
         'phone': phone,
+        if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
+        'platform': fcm.platformLabel,
       }, authenticated: false);
 
       if (response.statusCode == 200) {
@@ -104,6 +112,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             user: userData,
           );
           SocketClient().joinUserRoom(userData['id']);
+          FcmService().registerTokenWithBackend(authToken: token).ignore();
           // Return false so login screen does NOT show the OTP step
           return false;
         }
@@ -128,9 +137,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> verifyOtp(String phone, String otp) async {
     state = state.copyWith(status: AuthStatus.loading, clearError: true);
     try {
+      final fcm = FcmService();
+      final fcmToken = fcm.currentToken;
+
       final response = await _api.post('/api/auth/verify-otp', {
         'phone': phone,
         'otp': otp,
+        if (fcmToken != null && fcmToken.isNotEmpty) 'fcmToken': fcmToken,
+        'platform': fcm.platformLabel,
       }, authenticated: false);
 
       if (response.statusCode == 200) {
@@ -147,6 +161,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             user: userData,
             isNewUser: true,
           );
+          FcmService().registerTokenWithBackend(authToken: token).ignore();
         } else {
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString('auth_token', token);
@@ -158,6 +173,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             user: userData,
           );
           SocketClient().joinUserRoom(userData['id']);
+          FcmService().registerTokenWithBackend(authToken: token).ignore();
         }
         return true;
       } else {
@@ -211,6 +227,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           user: updatedUser,
         );
         SocketClient().joinUserRoom(updatedUser['id']);
+        FcmService().registerTokenWithBackend(authToken: token).ignore();
         return true;
       }
 
@@ -232,6 +249,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await FcmService().unregisterTokenFromBackend();
     await _clearSession();
     SocketClient().disconnect();
     state = AuthState(status: AuthStatus.unauthenticated);

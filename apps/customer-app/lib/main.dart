@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme.dart';
+import 'core/fcm_service.dart';
 import 'core/location_service.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/login_screen.dart';
@@ -8,6 +9,7 @@ import 'features/home/main_shell.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FcmService().initialize();
   // Eagerly request location before the first frame so the permission dialog
   // appears as soon as the app launches.
   LocationService().getCurrentLocation().ignore();

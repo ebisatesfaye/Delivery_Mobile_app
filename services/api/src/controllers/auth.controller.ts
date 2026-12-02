@@ -3,13 +3,18 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+import {
+  normalizePhoneNumber,
+  registerDeviceToken,
+} from '../services/deviceToken.service';
+import { deliverOtpNotification } from '../services/otpDelivery.service';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'simbo-secret-key-12345';
 const OTP_EXPIRY_MS = 5 * 60 * 1000;
 const otpStore = new Map<string, { code: string; expiresAt: number }>();
 
 function normalizePhone(phone: string) {
-  return phone.replace(/[^\d+]/g, '');
+  return normalizePhoneNumber(phone);
 }
 
 function emailFromPhone(phone: string) {
@@ -42,14 +47,33 @@ function signToken(user: { id: string; email: string; role: string }) {
   );
 }
 
+async function bindVerifiedFcmToken(
+  fcmToken: unknown,
+  platform: unknown,
+  user: { id: string; phone: string },
+) {
+  const trimmedFcmToken = typeof fcmToken === 'string' ? fcmToken.trim() : '';
+  if (!trimmedFcmToken) return;
+  await registerDeviceToken({
+    token: trimmedFcmToken,
+    platform: typeof platform === 'string' ? platform : undefined,
+    phone: user.phone,
+    userId: user.id,
+    verifiedOwner: true,
+  }).catch(() => false);
+}
+
 export async function requestOtp(req: AuthenticatedRequest, res: Response) {
   try {
-    const { phone } = req.body;
+    const { phone, fcmToken, platform } = req.body;
     const normalizedPhone = normalizePhone(phone || '');
 
     if (!normalizedPhone || normalizedPhone.length < 9) {
       return res.status(400).json({ error: 'Valid phone number is required' });
     }
+
+    const trimmedFcmToken =
+      typeof fcmToken === 'string' ? fcmToken.trim() : '';
 
     const email = emailFromPhone(normalizedPhone);
     const existingUser = await prisma.user.findFirst({
@@ -62,6 +86,8 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
     });
 
     if (existingUser && !existingUser.name.startsWith('Customer ')) {
+      await bindVerifiedFcmToken(fcmToken, platform, existingUser);
+
       const token = signToken(existingUser);
       console.log(`[SIMBO AUTH] Phone: ${normalizedPhone} | Direct Login (User: ${existingUser.name})`);
       return res.status(200).json({
@@ -78,13 +104,39 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
       expiresAt: Date.now() + OTP_EXPIRY_MS
     });
 
-    console.log(`[SIMBO OTP] Phone: ${normalizedPhone} | Code: ${code}`);
+    const isProduction = (process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
+    if (!isProduction) {
+      console.log(`[SIMBO OTP] Phone: ${normalizedPhone} | Code: ${code}`);
+    } else {
+      console.log(`[SIMBO OTP] Phone: ${normalizedPhone} | OTP generated`);
+    }
+
+    if (trimmedFcmToken) {
+      await registerDeviceToken({
+        token: trimmedFcmToken,
+        platform,
+        phone: normalizedPhone,
+        verifiedOwner: false,
+      }).catch((err) => {
+        console.error('[SIMBO OTP] Failed to pre-register device FCM token:', err?.message || err);
+        return false;
+      });
+    }
+
+    // Delivery errors must never invalidate or mutate the generated OTP in otpStore.
+    const deliveryResult = await deliverOtpNotification({
+      phone: normalizedPhone,
+      code,
+      fcmTokens: trimmedFcmToken ? [trimmedFcmToken] : [],
+    });
 
     return res.status(200).json({
       message: 'OTP sent successfully',
       phone: normalizedPhone,
       alreadyRegistered: false,
-      code:code,
+      deliveryProvider: deliveryResult.provider,
+      notificationDelivered: deliveryResult.delivered,
+      ...(isProduction ? {} : { code }),
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message || 'Server error' });
@@ -93,7 +145,7 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
 
 export async function verifyOtp(req: AuthenticatedRequest, res: Response) {
   try {
-    const { phone, otp } = req.body;
+    const { phone, otp, fcmToken, platform } = req.body;
     const normalizedPhone = normalizePhone(phone || '');
 
     if (!normalizedPhone || !otp) {
@@ -139,6 +191,8 @@ export async function verifyOtp(req: AuthenticatedRequest, res: Response) {
     });
 
     const token = signToken(user);
+
+    await bindVerifiedFcmToken(fcmToken, platform, user);
 
     return res.status(200).json({
       token,
@@ -211,7 +265,7 @@ export async function register(req: AuthenticatedRequest, res: Response) {
 
 export async function login(req: AuthenticatedRequest, res: Response) {
   try {
-    const { email, password } = req.body;
+    const { email, password, fcmToken, platform } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
@@ -231,6 +285,8 @@ export async function login(req: AuthenticatedRequest, res: Response) {
     }
 
     const token = signToken(user);
+
+    await bindVerifiedFcmToken(fcmToken, platform, user);
 
     return res.status(200).json({
       token,

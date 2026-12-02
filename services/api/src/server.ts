@@ -14,6 +14,7 @@ import * as paymentController from './controllers/payment.controller';
 import * as bannerController from './controllers/banner.controller';
 import * as serviceController from './controllers/service.controller';
 import * as shopController from './controllers/shop.controller';
+import * as notificationController from './controllers/notification.controller';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -47,6 +48,10 @@ app.post('/api/auth/register', authController.register);
 app.post('/api/auth/login', authController.login);
 app.get('/api/auth/me', authenticateToken as any, authController.getMe);
 app.post('/api/auth/update-name', authenticateToken as any, authController.updateName);
+
+// Notifications & FCM Device Registration
+app.post('/api/notifications/fcm-token', authenticateToken as any, notificationController.registerFcmToken);
+app.delete('/api/notifications/fcm-token', authenticateToken as any, notificationController.removeFcmToken);
 
 // Restaurants
 app.get('/api/restaurants', restaurantController.getRestaurants);
