@@ -1,10 +1,9 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 
-const prisma = new PrismaClient();
 const JWT_SECRET = process.env.JWT_SECRET || 'simbo-secret-key-12345';
 const OTP_EXPIRY_MS = 5 * 60 * 1000;
 const otpStore = new Map<string, { code: string; expiresAt: number }>();
@@ -52,6 +51,27 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
       return res.status(400).json({ error: 'Valid phone number is required' });
     }
 
+    const email = emailFromPhone(normalizedPhone);
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: normalizedPhone },
+          { email }
+        ]
+      }
+    });
+
+    if (existingUser && !existingUser.name.startsWith('Customer ')) {
+      const token = signToken(existingUser);
+      console.log(`[SIMBO AUTH] Phone: ${normalizedPhone} | Direct Login (User: ${existingUser.name})`);
+      return res.status(200).json({
+        message: 'Logged in successfully',
+        token,
+        user: publicUser(existingUser),
+        alreadyRegistered: true
+      });
+    }
+
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     otpStore.set(normalizedPhone, {
       code,
@@ -62,7 +82,9 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
 
     return res.status(200).json({
       message: 'OTP sent successfully',
-      phone: normalizedPhone
+      phone: normalizedPhone,
+      alreadyRegistered: false,
+      code:code,
     });
   } catch (error: any) {
     return res.status(500).json({ error: error.message || 'Server error' });
@@ -104,6 +126,8 @@ export async function verifyOtp(req: AuthenticatedRequest, res: Response) {
       }
     });
 
+    const isNewCustomer = !existingUser || existingUser.name.startsWith('Customer ');
+
     const user = existingUser || await prisma.user.create({
       data: {
         name: `Customer ${normalizedPhone.slice(-4)}`,
@@ -119,8 +143,29 @@ export async function verifyOtp(req: AuthenticatedRequest, res: Response) {
     return res.status(200).json({
       token,
       user: publicUser(user),
-      isNewCustomer: !existingUser
+      isNewCustomer
     });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function updateName(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    const { name } = req.body;
+    if (!name || name.trim().length === 0) {
+      return res.status(400).json({ error: 'Name is required' });
+    }
+
+    const user = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { name: name.trim() }
+    });
+
+    return res.status(200).json(publicUser(user));
   } catch (error: any) {
     return res.status(500).json({ error: error.message || 'Server error' });
   }

@@ -1,21 +1,47 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../restaurant/restaurant_model.dart';
+import '../shop/shop_model.dart';
+
+enum CartSourceType { restaurant, shop }
 
 class CartItem {
-  final MenuItem menuItem;
+  final CartSourceType sourceType;
+  final String sourceId;
+  final String sourceName;
+  final double sourceDeliveryFee;
+  final MenuItem? menuItem;
+  final ShopProductModel? shopProduct;
   final MenuVariant? variant;
   final List<MenuItemAddon> addons;
   final int quantity;
 
   CartItem({
-    required this.menuItem,
+    this.sourceType = CartSourceType.restaurant,
+    String? sourceId,
+    String? sourceName,
+    this.sourceDeliveryFee = 50.0,
+    this.menuItem,
+    this.shopProduct,
     this.variant,
-    required this.addons,
+    this.addons = const [],
     required this.quantity,
-  });
+  })  : assert(menuItem != null || shopProduct != null,
+            'CartItem requires either menuItem or shopProduct'),
+        sourceId = sourceId ??
+            (menuItem?.restaurantId ?? shopProduct?.vendorId ?? ''),
+        sourceName = sourceName ??
+            (shopProduct?.vendorName ?? 'Yeroo Partner');
+
+  String get itemId => menuItem?.id ?? shopProduct!.id;
+  String get displayName => menuItem?.name ?? shopProduct!.name;
+  String get imageUrl => menuItem?.imageUrl ?? shopProduct!.imageUrl;
+  String get groupKey => '${sourceType.name}:$sourceId';
 
   double get unitPrice {
-    double price = menuItem.price;
+    if (shopProduct != null) {
+      return shopProduct!.price;
+    }
+    double price = menuItem!.price;
     if (variant != null) {
       price += variant!.additionalPrice;
     }
@@ -27,16 +53,35 @@ class CartItem {
 
   double get totalPrice => unitPrice * quantity;
 
+  Map<String, dynamic> toOrderItemPayload() {
+    if (shopProduct != null) {
+      return {
+        'productId': shopProduct!.id,
+        'vendorId': shopProduct!.vendorId,
+        'quantity': quantity,
+      };
+    }
+    return {
+      'menuItemId': menuItem!.id,
+      'restaurantId': menuItem!.restaurantId,
+      'quantity': quantity,
+      if (variant != null) 'variantId': variant!.id,
+      'addonIds': addons.map((a) => a.id).toList(),
+    };
+  }
+
   CartItem copyWith({
-    MenuItem? menuItem,
-    MenuVariant? variant,
-    List<MenuItemAddon>? addons,
     int? quantity,
   }) {
     return CartItem(
-      menuItem: menuItem ?? this.menuItem,
-      variant: variant ?? this.variant,
-      addons: addons ?? this.addons,
+      sourceType: sourceType,
+      sourceId: sourceId,
+      sourceName: sourceName,
+      sourceDeliveryFee: sourceDeliveryFee,
+      menuItem: menuItem,
+      shopProduct: shopProduct,
+      variant: variant,
+      addons: addons,
       quantity: quantity ?? this.quantity,
     );
   }
@@ -45,32 +90,47 @@ class CartItem {
 class CartState {
   final String? restaurantId;
   final String? restaurantName;
-  final double deliveryFee;
   final List<CartItem> items;
 
   CartState({
     this.restaurantId,
     this.restaurantName,
-    this.deliveryFee = 0.0,
     required this.items,
   });
 
-  double get subtotal {
-    return items.fold(0.0, (sum, item) => sum + item.totalPrice);
+  int get totalItemCount =>
+      items.fold<int>(0, (sum, item) => sum + item.quantity);
+
+  double get subtotal =>
+      items.fold(0.0, (sum, item) => sum + item.totalPrice);
+
+  /// Sums one delivery fee per distinct restaurant or shop vendor in the cart.
+  double get deliveryFee {
+    final fees = <String, double>{};
+    for (final item in items) {
+      fees[item.groupKey] = item.sourceDeliveryFee;
+    }
+    return fees.values.fold(0.0, (sum, fee) => sum + fee);
   }
 
   double get total => subtotal + deliveryFee;
 
+  Map<String, List<CartItem>> get groupedBySource {
+    final map = <String, List<CartItem>>{};
+    for (final item in items) {
+      map.putIfAbsent(item.groupKey, () => []).add(item);
+    }
+    return map;
+  }
+
   CartState copyWith({
     String? restaurantId,
     String? restaurantName,
-    double? deliveryFee,
     List<CartItem>? items,
   }) {
     return CartState(
       restaurantId: restaurantId ?? this.restaurantId,
       restaurantName: restaurantName ?? this.restaurantName,
-      deliveryFee: deliveryFee ?? this.deliveryFee,
       items: items ?? this.items,
     );
   }
@@ -86,18 +146,20 @@ class CartNotifier extends StateNotifier<CartState> {
     required List<MenuItemAddon> addons,
     int quantity = 1,
   }) {
-    // Check if we are ordering from a different restaurant
-    if (state.items.isNotEmpty && state.restaurantId != restaurant.id) {
-      return false; // Requires clearing cart first
+    // Preserve single-restaurant safeguard when mixing two different restaurants.
+    final hasOtherRestaurant = state.items.any((i) =>
+        i.sourceType == CartSourceType.restaurant &&
+        i.sourceId != restaurant.id);
+    if (hasOtherRestaurant) {
+      return false;
     }
 
-    final List<CartItem> updatedItems = List.from(state.items);
-    
-    // Check if identical item already exists (same variants, same addons)
+    final updatedItems = List<CartItem>.from(state.items);
     int existingIndex = -1;
     for (int i = 0; i < updatedItems.length; i++) {
       final item = updatedItems[i];
-      if (item.menuItem.id == menuItem.id && 
+      if (item.sourceType == CartSourceType.restaurant &&
+          item.menuItem?.id == menuItem.id &&
           item.variant?.id == variant?.id &&
           _areAddonsEqual(item.addons, addons)) {
         existingIndex = i;
@@ -107,12 +169,17 @@ class CartNotifier extends StateNotifier<CartState> {
 
     if (existingIndex != -1) {
       final item = updatedItems[existingIndex];
-      updatedItems[existingIndex] = item.copyWith(quantity: item.quantity + quantity);
+      updatedItems[existingIndex] =
+          item.copyWith(quantity: item.quantity + quantity);
     } else {
       updatedItems.add(CartItem(
+        sourceType: CartSourceType.restaurant,
+        sourceId: restaurant.id,
+        sourceName: restaurant.name,
+        sourceDeliveryFee: restaurant.deliveryFee,
         menuItem: menuItem,
         variant: variant,
-        addons: addons,
+        addons: List<MenuItemAddon>.from(addons),
         quantity: quantity,
       ));
     }
@@ -120,30 +187,70 @@ class CartNotifier extends StateNotifier<CartState> {
     state = CartState(
       restaurantId: restaurant.id,
       restaurantName: restaurant.name,
-      deliveryFee: restaurant.deliveryFee,
       items: updatedItems,
     );
     return true;
   }
 
+  void addProductToCart(
+    ShopProductModel product, {
+    int quantity = 1,
+  }) {
+    final updatedItems = List<CartItem>.from(state.items);
+    final existingIndex = updatedItems.indexWhere(
+      (i) => i.sourceType == CartSourceType.shop && i.shopProduct?.id == product.id,
+    );
+
+    if (existingIndex != -1) {
+      final item = updatedItems[existingIndex];
+      updatedItems[existingIndex] =
+          item.copyWith(quantity: item.quantity + quantity);
+    } else {
+      updatedItems.add(CartItem(
+        sourceType: CartSourceType.shop,
+        sourceId: product.vendorId,
+        sourceName: product.vendorName,
+        sourceDeliveryFee: product.vendorDeliveryFee,
+        shopProduct: product,
+        quantity: quantity,
+      ));
+    }
+
+    state = CartState(
+      restaurantId: state.restaurantId,
+      restaurantName: state.restaurantName,
+      items: updatedItems,
+    );
+  }
+
   void updateQuantity(int index, int newQuantity) {
+    if (index < 0 || index >= state.items.length) return;
     if (newQuantity <= 0) {
       removeFromCart(index);
       return;
     }
-    final List<CartItem> updatedItems = List.from(state.items);
+    final updatedItems = List<CartItem>.from(state.items);
     updatedItems[index] = updatedItems[index].copyWith(quantity: newQuantity);
     state = state.copyWith(items: updatedItems);
   }
 
   void removeFromCart(int index) {
-    final List<CartItem> updatedItems = List.from(state.items);
+    if (index < 0 || index >= state.items.length) return;
+    final updatedItems = List<CartItem>.from(state.items);
     updatedItems.removeAt(index);
 
     if (updatedItems.isEmpty) {
       clearCart();
     } else {
-      state = state.copyWith(items: updatedItems);
+      final firstRestaurant = updatedItems.cast<CartItem?>().firstWhere(
+            (i) => i?.sourceType == CartSourceType.restaurant,
+            orElse: () => null,
+          );
+      state = CartState(
+        restaurantId: firstRestaurant?.sourceId,
+        restaurantName: firstRestaurant?.sourceName,
+        items: updatedItems,
+      );
     }
   }
 

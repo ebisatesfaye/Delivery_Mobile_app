@@ -7,8 +7,10 @@ class Restaurant {
   final double latitude;
   final double longitude;
   final String coverImage;
+  final String? logoUrl;
   final bool active;
   final double rating;
+  final int reviewCount;
   final String deliveryTimeRange;
   final double deliveryFee;
   final List<MenuItem> menuItems;
@@ -22,8 +24,10 @@ class Restaurant {
     required this.latitude,
     required this.longitude,
     required this.coverImage,
+    this.logoUrl,
     required this.active,
     required this.rating,
+    this.reviewCount = 120,
     required this.deliveryTimeRange,
     required this.deliveryFee,
     required this.menuItems,
@@ -39,10 +43,12 @@ class Restaurant {
       latitude: (json['latitude'] as num).toDouble(),
       longitude: (json['longitude'] as num).toDouble(),
       coverImage: json['coverImage'] as String,
-      active: json['active'] as bool,
+      logoUrl: json['logoUrl'] as String?,
+      active: json['active'] as bool? ?? true,
       rating: (json['rating'] as num).toDouble(),
-      deliveryTimeRange: json['deliveryTimeRange'] as String,
-      deliveryFee: (json['deliveryFee'] as num).toDouble(),
+      reviewCount: (json['reviewCount'] as num?)?.toInt() ?? 120,
+      deliveryTimeRange: json['deliveryTimeRange'] as String? ?? '25-35 min',
+      deliveryFee: (json['deliveryFee'] as num?)?.toDouble() ?? 50.0,
       menuItems: json['menuItems'] != null
           ? (json['menuItems'] as List)
               .map((item) => MenuItem.fromJson(item as Map<String, dynamic>))
@@ -60,6 +66,7 @@ class MenuItem {
   final double price;
   final String imageUrl;
   final String category;
+  final bool isSpecial;
   final bool active;
   final List<MenuVariant> variants;
   final List<MenuItemAddon> addons;
@@ -72,6 +79,7 @@ class MenuItem {
     required this.price,
     required this.imageUrl,
     required this.category,
+    this.isSpecial = false,
     required this.active,
     required this.variants,
     required this.addons,
@@ -86,7 +94,8 @@ class MenuItem {
       price: (json['price'] as num).toDouble(),
       imageUrl: json['imageUrl'] as String,
       category: json['category'] as String,
-      active: json['active'] as bool,
+      isSpecial: json['isSpecial'] as bool? ?? false,
+      active: json['active'] as bool? ?? true,
       variants: json['variants'] != null
           ? (json['variants'] as List)
               .map((v) => MenuVariant.fromJson(v as Map<String, dynamic>))

@@ -9,19 +9,26 @@ class ApiClient {
   factory ApiClient() => _instance;
   ApiClient._internal();
 
+  static const int _port = 3001;
+  static const String _envApiUrl = String.fromEnvironment('API_URL');
+
   String get baseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:3000';
+    if (_envApiUrl.isNotEmpty) {
+      return _envApiUrl;
     }
-    // Check if running on Android Emulator
+    if (kIsWeb) {
+      return 'http://localhost:$_port';
+    }
     try {
       if (Platform.isAndroid) {
-        return 'http://10.0.2.2:3000';
+        // Hotspot gateway IP for physical Android device; pass --dart-define=API_URL=http://127.0.0.1:3001 with adb reverse.
+        return 'http://10.42.0.1:$_port';
       }
-    } catch (e) {
-      // In case Platform is not supported (web/etc.)
-    }
-    return 'http://localhost:3000';
+      if (Platform.isIOS) {
+        return 'http://127.0.0.1:$_port';
+      }
+    } catch (_) {}
+    return 'http://localhost:$_port';
   }
 
   Future<String?> _getToken() async {
@@ -29,13 +36,16 @@ class ApiClient {
     return prefs.getString('auth_token');
   }
 
-  Future<Map<String, String>> _getHeaders({bool authenticated = true}) async {
+  Future<Map<String, String>> _getHeaders({
+    bool authenticated = true,
+    String? tokenOverride,
+  }) async {
     final headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
     if (authenticated) {
-      final token = await _getToken();
+      final token = tokenOverride ?? await _getToken();
       if (token != null) {
         headers['Authorization'] = 'Bearer $token';
       }
@@ -49,9 +59,17 @@ class ApiClient {
     return http.get(url, headers: headers);
   }
 
-  Future<http.Response> post(String path, Map<String, dynamic> body, {bool authenticated = true}) async {
+  Future<http.Response> post(
+    String path,
+    Map<String, dynamic> body, {
+    bool authenticated = true,
+    String? token,
+  }) async {
     final url = Uri.parse('$baseUrl$path');
-    final headers = await _getHeaders(authenticated: authenticated);
+    final headers = await _getHeaders(
+      authenticated: authenticated,
+      tokenOverride: token,
+    );
     return http.post(url, headers: headers, body: jsonEncode(body));
   }
 

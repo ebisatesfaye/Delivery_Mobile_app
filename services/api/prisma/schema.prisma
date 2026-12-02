@@ -8,16 +8,17 @@ generator client {
 }
 
 model User {
-  id        String    @id @default(uuid())
-  name      String
-  email     String    @unique
-  phone     String
-  password  String
-  role      String    @default("CUSTOMER") // CUSTOMER, OWNER, DRIVER
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  addresses Address[]
-  orders    Order[]
+  id              String           @id @default(uuid())
+  name            String
+  email           String           @unique
+  phone           String
+  password        String
+  role            String           @default("CUSTOMER") // CUSTOMER, OWNER, DRIVER, ADMIN
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  addresses       Address[]
+  orders          Order[]
+  serviceRequests ServiceRequest[]
 }
 
 model Address {
@@ -41,8 +42,10 @@ model Restaurant {
   latitude          Float
   longitude         Float
   coverImage        String
+  logoUrl           String?
   active            Boolean    @default(true)
   rating            Float      @default(4.5)
+  reviewCount       Int        @default(120)
   deliveryTimeRange String     @default("25-35 min")
   deliveryFee       Float      @default(50.0)
   createdAt         DateTime   @default(now())
@@ -60,6 +63,7 @@ model MenuItem {
   price        Float
   imageUrl     String
   category     String
+  isSpecial    Boolean         @default(false)
   active       Boolean         @default(true)
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
@@ -88,8 +92,11 @@ model Order {
   id            String      @id @default(uuid())
   customerId    String
   customer      User        @relation(fields: [customerId], references: [id])
-  restaurantId  String
-  restaurant    Restaurant  @relation(fields: [restaurantId], references: [id])
+  restaurantId  String?
+  restaurant    Restaurant? @relation(fields: [restaurantId], references: [id])
+  vendorId      String?
+  vendor        ShopVendor? @relation(fields: [vendorId], references: [id])
+  sourceType    String      @default("RESTAURANT") // RESTAURANT, SHOP
   status        String      @default("PENDING") // PENDING, CONFIRMED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED
   total         Float
   deliveryFee   Float
@@ -108,8 +115,10 @@ model OrderItem {
   id          String       @id @default(uuid())
   orderId     String
   order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  menuItemId  String
-  menuItem    MenuItem     @relation(fields: [menuItemId], references: [id])
+  menuItemId  String?
+  menuItem    MenuItem?    @relation(fields: [menuItemId], references: [id])
+  productId   String?
+  product     ShopProduct? @relation(fields: [productId], references: [id])
   name        String
   quantity    Int
   price       Float
@@ -123,4 +132,98 @@ model OrderAddon {
   orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
   name        String
   price       Float
+}
+
+model PromotionalBanner {
+  id             String   @id @default(uuid())
+  title          String
+  highlightTitle String   @default("")
+  subtitle       String
+  ctaText        String   @default("Order Now")
+  imageUrl       String
+  placement      String   @default("HOME") // HOME, SHOPPING
+  targetType     String   @default("CATEGORY") // CATEGORY, RESTAURANT, SERVICE, SHOP_CATEGORY, NONE
+  targetId       String?
+  sortOrder      Int      @default(0)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model ShopVendor {
+  id                String        @id @default(uuid())
+  name              String
+  description       String
+  neighborhood      String
+  landmark          String
+  latitude          Float
+  longitude         Float
+  logoUrl           String?
+  coverImage        String
+  rating            Float         @default(4.7)
+  reviewCount       Int           @default(95)
+  deliveryTimeRange String        @default("25-40 min")
+  deliveryFee       Float         @default(50.0)
+  active            Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  products          ShopProduct[]
+  orders            Order[]
+}
+
+model ShopProduct {
+  id          String      @id @default(uuid())
+  vendorId    String
+  vendor      ShopVendor  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  name        String
+  description String
+  brand       String      @default("")
+  category    String      // Electronics, Fashion, Home & Kitchen, Beauty, More, etc.
+  price       Float
+  imageUrl    String
+  rating      Float       @default(4.6)
+  reviewCount Int         @default(64)
+  inStock     Boolean     @default(true)
+  active      Boolean     @default(true)
+  isPopular   Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  orderItems  OrderItem[]
+}
+
+model DeliveryService {
+  id            String   @id @default(uuid())
+  category      String   // FOOD, SHOPPING, PACKAGE, LAUNDRY, OTHERS
+  name          String
+  description   String
+  providerName  String
+  neighborhood  String
+  landmark      String
+  latitude      Float
+  longitude     Float
+  coverImage    String
+  rating        Float    @default(4.7)
+  estimatedTime String   @default("20-35 min")
+  baseFee       Float    @default(50.0)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ServiceRequest {
+  id           String   @id @default(uuid())
+  customerId   String
+  customer     User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  category     String   // SHOPPING, PACKAGE, LAUNDRY, OTHERS
+  title        String
+  details      String
+  pickupPoint  String
+  dropoffPoint String
+  neighborhood String
+  latitude     Float
+  longitude    Float
+  status       String   @default("PENDING")
+  estimatedFee Float    @default(60.0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }

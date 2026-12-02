@@ -16,14 +16,18 @@ final restaurantsProvider = FutureProvider<List<Restaurant>>((ref) async {
   final search = ref.watch(searchQueryProvider);
   final location = await ref.watch(customerLocationProvider.future);
 
-  String path = '/api/restaurants?';
+  final params = <String, String>{
+    'lat': location.latitude.toString(),
+    'lng': location.longitude.toString(),
+  };
   if (neighborhood != 'All') {
-    path += 'neighborhood=$neighborhood&';
+    params['neighborhood'] = neighborhood;
   }
   if (search.isNotEmpty) {
-    path += 'search=${Uri.encodeComponent(search)}&';
+    params['search'] = search;
   }
 
+  final path = Uri(path: '/api/restaurants', queryParameters: params).toString();
   final response = await ApiClient().get(path, authenticated: false);
 
   if (response.statusCode == 200) {

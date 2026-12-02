@@ -1,9 +1,7 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../utils/prisma';
 import { emitOrderUpdate } from '../utils/socket';
 import { redisPublisher, getRedisStatus } from '../utils/redis';
-
-const prisma = new PrismaClient();
 
 export async function renderMockCheckout(req: Request, res: Response) {
   const { orderId, method } = req.query;
@@ -17,7 +15,8 @@ export async function renderMockCheckout(req: Request, res: Response) {
       where: { id: orderId as string },
       include: {
         customer: true,
-        restaurant: true
+        restaurant: true,
+        vendor: true,
       }
     });
 
@@ -145,7 +144,7 @@ export async function renderMockCheckout(req: Request, res: Response) {
           <div class="details">
             <div class="row">
               <span class="label">Merchant:</span>
-              <span class="value">Simbo Delivery - ${order.restaurant.name}</span>
+              <span class="value">Yeroo Delivery - ${order.restaurant?.name || order.vendor?.name || 'Partner'}</span>
             </div>
             <div class="row">
               <span class="label">Customer:</span>
@@ -198,13 +197,18 @@ export async function processMockCallback(req: Request, res: Response) {
           select: {
             name: true
           }
+        },
+        vendor: {
+          select: {
+            name: true
+          }
         }
       }
     });
 
     const formattedOrder = {
       ...order,
-      restaurantName: order.restaurant.name
+      restaurantName: order.restaurant?.name || order.vendor?.name || 'Yeroo Partner'
     };
 
     // Broadcast status change

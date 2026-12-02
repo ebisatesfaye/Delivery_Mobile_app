@@ -49,174 +49,195 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canPop = Navigator.canPop(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('My Orders')),
+      backgroundColor: SimboTheme.backgroundDark,
+      appBar: AppBar(
+        backgroundColor: SimboTheme.backgroundDark,
+        elevation: 0,
+        leading: canPop
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: const Text(
+          'My Orders',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+      ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: SimboTheme.primaryGold),
+              child: CircularProgressIndicator(color: SimboTheme.primaryOrange),
             )
           : _error != null
-          ? Center(child: Text(_error!))
-          : _orders.isEmpty
-          ? const Center(
-              child: Text(
-                'You haven\'t placed any orders yet.',
-                style: TextStyle(color: SimboTheme.textMuted),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(16.0),
-              itemCount: _orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final order = _orders[index];
-                final dateString = DateFormat(
-                  'MMM d, yyyy - h:mm a',
-                ).format(order.createdAt);
+              ? Center(child: Text(_error!, style: const TextStyle(color: SimboTheme.errorRed)))
+              : _orders.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'You haven\'t placed any orders yet.',
+                        style: TextStyle(color: SimboTheme.textSecondary),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(16.0),
+                      itemCount: _orders.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final order = _orders[index];
+                        final dateString = DateFormat('MMM d, yyyy - h:mm a').format(order.createdAt);
 
-                return Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: order.restaurantCoverImage != null
-                          ? Image.network(
-                              order.restaurantCoverImage!,
-                              width: 50,
-                              height: 50,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(
-                                width: 50,
-                                height: 50,
-                                color: Colors.grey[200],
-                                child: const Icon(
-                                  Icons.restaurant,
-                                  size: 24,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            )
-                          : Container(
-                              width: 50,
-                              height: 50,
-                              color: Colors.grey[200],
-                              child: const Icon(
-                                Icons.restaurant,
-                                size: 24,
-                                color: Colors.grey,
-                              ),
-                            ),
-                    ),
-                    title: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            order.restaurantName,
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Text(
-                          '${order.total.toInt()} ETB',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: SimboTheme.accentGreen,
-                          ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 4),
-                        Text(
-                          '${order.items.fold<int>(0, (sum, i) => sum + i.quantity)} items • $dateString',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: SimboTheme.textMuted,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
+                        return Container(
+                          padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: _getStatusBgColor(order.status),
-                            borderRadius: BorderRadius.circular(6),
+                            color: SimboTheme.surfaceDark,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.04)),
                           ),
-                          child: Text(
-                            order.status,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: _getStatusTextColor(order.status),
+                          child: InkWell(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => OrderTrackingScreen(orderId: order.id),
+                                ),
+                              );
+                            },
+                            child: Row(
+                              children: [
+                                // Left image
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: order.restaurantCoverImage != null
+                                      ? Image.network(
+                                          order.restaurantCoverImage!,
+                                          width: 52,
+                                          height: 52,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => Container(
+                                            width: 52,
+                                            height: 52,
+                                            color: SimboTheme.surfaceElevated,
+                                            child: const Icon(Icons.restaurant, color: SimboTheme.textSecondary),
+                                          ),
+                                        )
+                                      : Container(
+                                          width: 52,
+                                          height: 52,
+                                          color: SimboTheme.surfaceElevated,
+                                          child: const Icon(Icons.restaurant, color: SimboTheme.textSecondary),
+                                        ),
+                                ),
+                                const SizedBox(width: 14),
+
+                                // Mid details
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        order.restaurantName,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${order.items.fold<int>(0, (sum, i) => sum + i.quantity)} items • $dateString',
+                                        style: const TextStyle(
+                                          color: SimboTheme.textSecondary,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: _getStatusBgColor(order.status),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          order.status,
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: _getStatusTextColor(order.status),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                // Right price & chevron
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      '${order.total.toInt()} ETB',
+                                      style: const TextStyle(
+                                        color: SimboTheme.primaryOrange,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    const Icon(
+                                      Icons.chevron_right,
+                                      color: SimboTheme.textSecondary,
+                                      size: 20,
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                        );
+                      },
                     ),
-                    trailing: const Icon(
-                      Icons.chevron_right,
-                      color: SimboTheme.textMuted,
-                    ),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              OrderTrackingScreen(orderId: order.id),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-            ),
     );
   }
 
   Color _getStatusBgColor(String status) {
     switch (status) {
       case 'PENDING':
-        return Colors.amber[50]!;
+        return Colors.amber.withValues(alpha: 0.15);
       case 'CONFIRMED':
-        return Colors.blue[50]!;
+        return Colors.blue.withValues(alpha: 0.15);
       case 'PREPARING':
-        return Colors.purple[50]!;
+        return Colors.purple.withValues(alpha: 0.15);
       case 'OUT_FOR_DELIVERY':
-        return Colors.orange[50]!;
+        return Colors.orange.withValues(alpha: 0.15);
       case 'DELIVERED':
-        return Colors.green[50]!;
+        return SimboTheme.successGreen.withValues(alpha: 0.15);
       case 'CANCELLED':
-        return Colors.red[50]!;
+        return SimboTheme.errorRed.withValues(alpha: 0.15);
       default:
-        return Colors.grey[50]!;
+        return Colors.grey.withValues(alpha: 0.15);
     }
   }
 
   Color _getStatusTextColor(String status) {
     switch (status) {
       case 'PENDING':
-        return Colors.amber[800]!;
+        return Colors.amber[300]!;
       case 'CONFIRMED':
-        return Colors.blue[800]!;
+        return Colors.blue[300]!;
       case 'PREPARING':
-        return Colors.purple[800]!;
+        return Colors.purple[300]!;
       case 'OUT_FOR_DELIVERY':
-        return Colors.orange[800]!;
+        return Colors.orange[300]!;
       case 'DELIVERED':
-        return Colors.green[800]!;
+        return SimboTheme.successGreen;
       case 'CANCELLED':
-        return Colors.red[800]!;
+        return SimboTheme.errorRed;
       default:
-        return Colors.grey[800]!;
+        return Colors.grey[300]!;
     }
   }
 }

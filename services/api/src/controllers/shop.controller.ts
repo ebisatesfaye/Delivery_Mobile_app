@@ -1,0 +1,348 @@
+import { Request, Response } from 'express';
+import { prisma } from '../utils/prisma';
+import { AuthenticatedRequest } from '../middleware/auth.middleware';
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const CORE_CATEGORIES = [
+  'Electronics',
+  'Fashion',
+  'Home & Kitchen',
+  'Beauty',
+];
+
+const DEFAULT_CATEGORIES = ['All', ...CORE_CATEGORIES, 'More'];
+
+function isMissingSchemaError(error: any): boolean {
+  return error?.code === 'P2021' || error?.code === 'P2022';
+}
+
+export async function getShopVendors(req: Request, res: Response) {
+  try {
+    const { neighborhood, search, lat, lng } = req.query;
+
+    const filters: any = { active: true };
+    if (neighborhood && neighborhood !== 'All') {
+      filters.neighborhood = { equals: String(neighborhood), mode: 'insensitive' };
+    }
+    if (search) {
+      const q = String(search).trim();
+      filters.OR = [
+        { name: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+        { neighborhood: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    let vendors = await prisma.shopVendor.findMany({
+      where: filters,
+      orderBy: { rating: 'desc' },
+    });
+
+    const userLat = lat !== undefined ? Number(lat) : NaN;
+    const userLng = lng !== undefined ? Number(lng) : NaN;
+    if (!Number.isNaN(userLat) && !Number.isNaN(userLng)) {
+      vendors = vendors.sort(
+        (a, b) =>
+          haversineKm(userLat, userLng, a.latitude, a.longitude) -
+          haversineKm(userLat, userLng, b.latitude, b.longitude),
+      );
+    }
+
+    return res.status(200).json(vendors);
+  } catch (error: any) {
+    if (isMissingSchemaError(error)) {
+      return res.status(200).json([]);
+    }
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function getShopVendorById(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+    const vendor = await prisma.shopVendor.findUnique({
+      where: { id },
+      include: {
+        products: {
+          where: { active: true, inStock: true },
+          orderBy: [{ isPopular: 'desc' }, { rating: 'desc' }],
+        },
+      },
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ error: 'Shop vendor not found' });
+    }
+    return res.status(200).json(vendor);
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function getShopCategories(_req: Request, res: Response) {
+  try {
+    const rows = await prisma.shopProduct.findMany({
+      where: { active: true, inStock: true, vendor: { active: true } },
+      select: { category: true },
+      distinct: ['category'],
+    });
+
+    const dynamic = rows.map((r) => r.category).filter(Boolean);
+    const coreSet = new Set(CORE_CATEGORIES.map((c) => c.toLowerCase()));
+    const extra = dynamic.filter(
+      (cat) =>
+        !coreSet.has(cat.toLowerCase()) &&
+        cat.toLowerCase() !== 'all' &&
+        cat.toLowerCase() !== 'more',
+    );
+    const merged = Array.from(new Set(['All', ...CORE_CATEGORIES, ...extra, 'More']));
+    return res.status(200).json(merged);
+  } catch (error: any) {
+    if (isMissingSchemaError(error)) {
+      return res.status(200).json(DEFAULT_CATEGORIES);
+    }
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function getShopProducts(req: Request, res: Response) {
+  try {
+    const { category, search, vendorId, popular, lat, lng } = req.query;
+
+    const filters: any = {
+      active: true,
+      inStock: true,
+      vendor: { active: true },
+    };
+
+    if (vendorId) {
+      filters.vendorId = String(vendorId);
+    }
+
+    if (popular === 'true') {
+      filters.isPopular = true;
+    }
+
+    if (category && category !== 'All') {
+      const cat = String(category).trim();
+      if (cat === 'More') {
+        filters.category = {
+          notIn: CORE_CATEGORIES,
+        };
+      } else {
+        filters.category = { equals: cat, mode: 'insensitive' };
+      }
+    }
+
+    if (search) {
+      const q = String(search).trim();
+      filters.OR = [
+        { name: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+        { brand: { contains: q, mode: 'insensitive' } },
+        { category: { contains: q, mode: 'insensitive' } },
+        { vendor: { name: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    let products = await prisma.shopProduct.findMany({
+      where: filters,
+      include: {
+        vendor: {
+          select: {
+            id: true,
+            name: true,
+            neighborhood: true,
+            landmark: true,
+            latitude: true,
+            longitude: true,
+            rating: true,
+            deliveryTimeRange: true,
+            deliveryFee: true,
+          },
+        },
+      },
+      orderBy: [{ isPopular: 'desc' }, { rating: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    const userLat = lat !== undefined ? Number(lat) : NaN;
+    const userLng = lng !== undefined ? Number(lng) : NaN;
+    if (!Number.isNaN(userLat) && !Number.isNaN(userLng)) {
+      products = products.sort((a, b) => {
+        const popularDiff = Number(b.isPopular) - Number(a.isPopular);
+        if (popularDiff !== 0) return popularDiff;
+        const distDiff =
+          haversineKm(userLat, userLng, a.vendor.latitude, a.vendor.longitude) -
+          haversineKm(userLat, userLng, b.vendor.latitude, b.vendor.longitude);
+        return distDiff;
+      });
+    }
+
+    return res.status(200).json(products);
+  } catch (error: any) {
+    if (isMissingSchemaError(error)) {
+      return res.status(503).json({
+        error: 'Shopping catalog is not initialized yet. Run database migrations and seed.',
+      });
+    }
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function createShopVendor(req: AuthenticatedRequest, res: Response) {
+  try {
+    const {
+      name,
+      description,
+      neighborhood,
+      landmark,
+      latitude = 9.09,
+      longitude = 36.55,
+      logoUrl = null,
+      coverImage,
+      deliveryTimeRange = '25-40 min',
+      deliveryFee = 50.0,
+    } = req.body;
+
+    if (!name || !description || !neighborhood || !landmark || !coverImage) {
+      return res.status(400).json({
+        error: 'name, description, neighborhood, landmark, and coverImage are required',
+      });
+    }
+
+    const vendor = await prisma.shopVendor.create({
+      data: {
+        name: String(name).trim(),
+        description: String(description).trim(),
+        neighborhood: String(neighborhood).trim(),
+        landmark: String(landmark).trim(),
+        latitude: Number(latitude) || 9.09,
+        longitude: Number(longitude) || 36.55,
+        logoUrl: logoUrl ? String(logoUrl).trim() : null,
+        coverImage: String(coverImage).trim(),
+        deliveryTimeRange: String(deliveryTimeRange).trim(),
+        deliveryFee: Number(deliveryFee) || 50.0,
+      },
+    });
+
+    return res.status(201).json(vendor);
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function createShopProduct(req: AuthenticatedRequest, res: Response) {
+  try {
+    const {
+      vendorId,
+      name,
+      description,
+      brand = '',
+      category,
+      price,
+      imageUrl,
+      inStock = true,
+      isPopular = false,
+    } = req.body;
+
+    if (!vendorId || !name || !description || !category || price === undefined || !imageUrl) {
+      return res.status(400).json({
+        error: 'vendorId, name, description, category, price, and imageUrl are required',
+      });
+    }
+
+    const numericPrice = Number(price);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      return res.status(400).json({ error: 'price must be a positive number' });
+    }
+
+    const vendor = await prisma.shopVendor.findUnique({ where: { id: String(vendorId) } });
+    if (!vendor) {
+      return res.status(404).json({ error: 'Shop vendor not found' });
+    }
+
+    const product = await prisma.shopProduct.create({
+      data: {
+        vendorId: vendor.id,
+        name: String(name).trim(),
+        description: String(description).trim(),
+        brand: String(brand).trim(),
+        category: String(category).trim(),
+        price: numericPrice,
+        imageUrl: String(imageUrl).trim(),
+        inStock: Boolean(inStock),
+        isPopular: Boolean(isPopular),
+      },
+      include: {
+        vendor: {
+          select: {
+            id: true,
+            name: true,
+            neighborhood: true,
+            deliveryTimeRange: true,
+            deliveryFee: true,
+          },
+        },
+      },
+    });
+
+    return res.status(201).json(product);
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function updateShopProduct(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.shopProduct.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    const { name, description, brand, category, price, imageUrl, inStock, active, isPopular } = req.body;
+    const updated = await prisma.shopProduct.update({
+      where: { id },
+      data: {
+        ...(name !== undefined && { name: String(name).trim() }),
+        ...(description !== undefined && { description: String(description).trim() }),
+        ...(brand !== undefined && { brand: String(brand).trim() }),
+        ...(category !== undefined && { category: String(category).trim() }),
+        ...(price !== undefined && { price: Number(price) }),
+        ...(imageUrl !== undefined && { imageUrl: String(imageUrl).trim() }),
+        ...(inStock !== undefined && { inStock: Boolean(inStock) }),
+        ...(active !== undefined && { active: Boolean(active) }),
+        ...(isPopular !== undefined && { isPopular: Boolean(isPopular) }),
+      },
+    });
+
+    return res.status(200).json(updated);
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function deleteShopProduct(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const existing = await prisma.shopProduct.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    await prisma.shopProduct.delete({ where: { id } });
+    return res.status(200).json({ message: 'Product deleted successfully' });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}

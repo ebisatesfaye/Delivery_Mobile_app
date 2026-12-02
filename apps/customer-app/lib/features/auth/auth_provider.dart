@@ -11,20 +11,31 @@ class AuthState {
   final String? token;
   final Map<String, dynamic>? user;
   final String? errorMessage;
+  // True when OTP was verified but user has not yet set their name.
+  final bool isNewUser;
 
-  AuthState({required this.status, this.token, this.user, this.errorMessage});
+  AuthState({
+    required this.status,
+    this.token,
+    this.user,
+    this.errorMessage,
+    this.isNewUser = false,
+  });
 
   AuthState copyWith({
     AuthStatus? status,
     String? token,
     Map<String, dynamic>? user,
     String? errorMessage,
+    bool clearError = false,
+    bool? isNewUser,
   }) {
     return AuthState(
       status: status ?? this.status,
       token: token ?? this.token,
       user: user ?? this.user,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      isNewUser: isNewUser ?? this.isNewUser,
     );
   }
 }
@@ -37,7 +48,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> checkAuth() async {
-    state = state.copyWith(status: AuthStatus.loading);
+    state = state.copyWith(status: AuthStatus.initial, clearError: true);
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token');
@@ -53,13 +64,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
             token: token,
             user: userData,
           );
-          // Connect real-time socket and join user room
           SocketClient().joinUserRoom(userData['id']);
           return;
         }
       }
 
-      // If verification failed or no token
       await _clearSession();
       state = AuthState(status: AuthStatus.unauthenticated);
     } catch (e) {
@@ -71,13 +80,35 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<bool> requestOtp(String phone) async {
-    state = state.copyWith(status: AuthStatus.loading);
+    state = state.copyWith(status: AuthStatus.loading, clearError: true);
     try {
       final response = await _api.post('/api/auth/request-otp', {
         'phone': phone,
       }, authenticated: false);
 
       if (response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+
+        // Existing registered user — server sends back token directly
+        if (body['alreadyRegistered'] == true) {
+          final token = body['token'];
+          final userData = body['user'] as Map<String, dynamic>;
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('auth_token', token);
+          await prefs.setString('auth_user', jsonEncode(userData));
+
+          state = AuthState(
+            status: AuthStatus.authenticated,
+            token: token,
+            user: userData,
+          );
+          SocketClient().joinUserRoom(userData['id']);
+          // Return false so login screen does NOT show the OTP step
+          return false;
+        }
+
+        // New / incomplete user — show OTP entry
         state = AuthState(status: AuthStatus.unauthenticated);
         return true;
       }
@@ -95,7 +126,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<bool> verifyOtp(String phone, String otp) async {
-    state = state.copyWith(status: AuthStatus.loading);
+    state = state.copyWith(status: AuthStatus.loading, clearError: true);
     try {
       final response = await _api.post('/api/auth/verify-otp', {
         'phone': phone,
@@ -104,23 +135,33 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body);
-        final token = body['token'];
-        final userData = body['user'];
+        final token = body['token'] as String;
+        final userData = body['user'] as Map<String, dynamic>;
+        final isNewCustomer = body['isNewCustomer'] == true;
 
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('auth_token', token);
-        await prefs.setString('auth_user', jsonEncode(userData));
+        if (isNewCustomer) {
+          // Hold token/user in state but don't persist yet — wait for name entry
+          state = AuthState(
+            status: AuthStatus.unauthenticated,
+            token: token,
+            user: userData,
+            isNewUser: true,
+          );
+        } else {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('auth_token', token);
+          await prefs.setString('auth_user', jsonEncode(userData));
 
-        state = AuthState(
-          status: AuthStatus.authenticated,
-          token: token,
-          user: userData,
-        );
-
-        SocketClient().joinUserRoom(userData['id']);
+          state = AuthState(
+            status: AuthStatus.authenticated,
+            token: token,
+            user: userData,
+          );
+          SocketClient().joinUserRoom(userData['id']);
+        }
         return true;
       } else {
-        final err = jsonDecode(response.body)['error'] ?? 'Registration failed';
+        final err = jsonDecode(response.body)['error'] ?? 'Verification failed';
         state = AuthState(
           status: AuthStatus.unauthenticated,
           errorMessage: err,
@@ -131,6 +172,60 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState(
         status: AuthStatus.unauthenticated,
         errorMessage: 'Network connection error',
+      );
+      return false;
+    }
+  }
+
+  /// Called after OTP verification when `isNewUser == true`.
+  /// Sends the chosen name to the server and completes authentication.
+  Future<bool> completeRegistration(String name) async {
+    final token = state.token;
+    if (token == null || token.isEmpty) {
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        errorMessage: 'Session expired. Please verify your phone again.',
+        isNewUser: false,
+      );
+      return false;
+    }
+
+    state = state.copyWith(status: AuthStatus.loading, clearError: true);
+    try {
+      final response = await _api.post(
+        '/api/auth/update-name',
+        {'name': name},
+        token: token,
+      );
+
+      if (response.statusCode == 200) {
+        final updatedUser = jsonDecode(response.body) as Map<String, dynamic>;
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('auth_token', token);
+        await prefs.setString('auth_user', jsonEncode(updatedUser));
+
+        state = AuthState(
+          status: AuthStatus.authenticated,
+          token: token,
+          user: updatedUser,
+        );
+        SocketClient().joinUserRoom(updatedUser['id']);
+        return true;
+      }
+
+      final err = jsonDecode(response.body)['error'] ?? 'Could not save name';
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        errorMessage: err,
+        isNewUser: true,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        errorMessage: 'Network connection error',
+        isNewUser: true,
       );
       return false;
     }

@@ -39,7 +39,7 @@ class OrderModel {
     return OrderModel(
       id: json['id'] as String,
       customerId: json['customerId'] as String,
-      restaurantId: json['restaurantId'] as String,
+      restaurantId: (json['restaurantId'] ?? json['vendorId'] ?? '') as String,
       status: json['status'] as String,
       total: (json['total'] as num).toDouble(),
       deliveryFee: (json['deliveryFee'] as num).toDouble(),
@@ -83,7 +83,7 @@ class OrderItemModel {
   factory OrderItemModel.fromJson(Map<String, dynamic> json) {
     return OrderItemModel(
       id: json['id'] as String,
-      menuItemId: json['menuItemId'] as String,
+      menuItemId: (json['menuItemId'] ?? json['productId'] ?? '') as String,
       name: json['name'] as String,
       quantity: json['quantity'] as int,
       price: (json['price'] as num).toDouble(),
