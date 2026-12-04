@@ -20,6 +20,7 @@ model User {
   orders          Order[]
   serviceRequests ServiceRequest[]
   deviceTokens    DeviceToken[]
+  shopVendor      ShopVendor?
 }
 
 model DeviceToken {
@@ -168,6 +169,8 @@ model PromotionalBanner {
 
 model ShopVendor {
   id                String        @id @default(uuid())
+  ownerUserId       String?       @unique
+  owner             User?         @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   name              String
   description       String
   neighborhood      String

@@ -45,8 +45,8 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
 
   void _submitSearch() {
     _searchDebounce?.cancel();
-    ref.read(shopSearchQueryProvider.notifier).state =
-        _searchController.text.trim();
+    ref.read(shopSearchQueryProvider.notifier).state = _searchController.text
+        .trim();
     FocusScope.of(context).unfocus();
   }
 
@@ -63,16 +63,14 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
         switch (loc.trackingStatus) {
           case LocationTrackingStatus.gpsActive:
             return 'Tracking your location...';
-          case LocationTrackingStatus.manualSelection:
-            return 'Manual area • Tap to change';
           case LocationTrackingStatus.serviceDisabled:
-            return 'Location off • Tap to select';
+            return 'Turn on device location';
           case LocationTrackingStatus.permissionDenied:
-            return 'Select location manually';
+            return 'Location access required';
         }
       },
       loading: () => 'Tracking your location...',
-      error: (_, __) => 'Select location manually',
+      error: (_, __) => 'Location access required',
     );
   }
 
@@ -134,8 +132,9 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
       isScrollControlled: true,
       backgroundColor: YerooColors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius:
-            BorderRadius.vertical(top: Radius.circular(YerooRadius.xxl)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(YerooRadius.xxl),
+        ),
       ),
       builder: (ctx) {
         return DraggableScrollableSheet(
@@ -168,11 +167,11 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                     itemCount: products.length,
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.68,
-                    ),
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.68,
+                        ),
                     itemBuilder: (_, idx) {
                       final product = products[idx];
                       return YerooProductCard(
@@ -230,11 +229,7 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                   locationStatusText: _trackingStatusText(locationAsync),
                   onLocationTap: () {
                     setState(() => _isProfileMenuOpen = false);
-                    showLocationPickerSheet(
-                      context,
-                      ref,
-                      locationAsync.valueOrNull,
-                    );
+                    showLocationPickerSheet(context, ref);
                   },
                   onProfileTap: () {
                     setState(() => _isProfileMenuOpen = !_isProfileMenuOpen);
@@ -260,8 +255,9 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                             padding: const EdgeInsets.only(top: 14),
                             child: bannersAsync.when(
                               data: (banners) {
-                                final items =
-                                    banners.map((b) => b.toBannerItem()).toList();
+                                final items = banners
+                                    .map((b) => b.toBannerItem())
+                                    .toList();
                                 return YerooPromoCarousel(
                                   banners: items,
                                   viewportFraction: 0.92,
@@ -271,21 +267,26 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                                         banner.targetId != null &&
                                         banner.targetId!.isNotEmpty) {
                                       ref
-                                          .read(selectedShopCategoryProvider
-                                              .notifier)
-                                          .state = banner.targetId!;
+                                              .read(
+                                                selectedShopCategoryProvider
+                                                    .notifier,
+                                              )
+                                              .state =
+                                          banner.targetId!;
                                     }
                                   },
                                 );
                               },
                               loading: () => Container(
                                 height: 168,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 16),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
                                 decoration: BoxDecoration(
                                   color: YerooColors.richBlack,
-                                  borderRadius:
-                                      BorderRadius.circular(YerooRadius.xl),
+                                  borderRadius: BorderRadius.circular(
+                                    YerooRadius.xl,
+                                  ),
                                 ),
                                 child: const Center(
                                   child: CircularProgressIndicator(
@@ -322,8 +323,9 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                             child: categoriesAsync.when(
                               data: (categories) => ListView.separated(
                                 scrollDirection: Axis.horizontal,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
                                 itemCount: categories.length,
                                 separatorBuilder: (_, __) =>
                                     const SizedBox(width: 10),
@@ -341,9 +343,12 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                                     ),
                                     onTap: () {
                                       ref
-                                          .read(selectedShopCategoryProvider
-                                              .notifier)
-                                          .state = cat;
+                                              .read(
+                                                selectedShopCategoryProvider
+                                                    .notifier,
+                                              )
+                                              .state =
+                                          cat;
                                     },
                                   );
                                 },
@@ -362,13 +367,15 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                               title: searchQuery.isNotEmpty
                                   ? 'Search Results'
                                   : (selectedCategory == 'All'
-                                      ? 'Popular Products'
-                                      : '$selectedCategory Products'),
+                                        ? 'Popular Products'
+                                        : '$selectedCategory Products'),
                               actionLabel: 'See All',
-                              onActionTap: productsAsync.valueOrNull != null &&
+                              onActionTap:
+                                  productsAsync.valueOrNull != null &&
                                       productsAsync.valueOrNull!.isNotEmpty
                                   ? () => _showAllProductsSheet(
-                                      productsAsync.valueOrNull!)
+                                      productsAsync.valueOrNull!,
+                                    )
                                   : null,
                             ),
                           ),
@@ -381,15 +388,19 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                               return SliverToBoxAdapter(
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 16, vertical: 8),
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
                                   child: Container(
                                     padding: const EdgeInsets.all(22),
                                     decoration: BoxDecoration(
                                       color: YerooColors.lightSurfaceTint,
                                       borderRadius: BorderRadius.circular(
-                                          YerooRadius.lg),
+                                        YerooRadius.lg,
+                                      ),
                                       border: Border.all(
-                                          color: YerooColors.lightBorder),
+                                        color: YerooColors.lightBorder,
+                                      ),
                                     ),
                                     child: Column(
                                       children: [
@@ -420,10 +431,12 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                                             onPressed: () {
                                               _clearSearch();
                                               ref
-                                                  .read(
-                                                      selectedShopCategoryProvider
-                                                          .notifier)
-                                                  .state = 'All';
+                                                      .read(
+                                                        selectedShopCategoryProvider
+                                                            .notifier,
+                                                      )
+                                                      .state =
+                                                  'All';
                                             },
                                           ),
                                         ],
@@ -437,30 +450,27 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                             return SliverPadding(
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                               sliver: SliverGrid(
-                                delegate: SliverChildBuilderDelegate(
-                                  (_, idx) {
-                                    final product = products[idx];
-                                    return YerooProductCard(
-                                      name: product.name,
-                                      description: product.description,
-                                      price: product.price,
-                                      rating: product.rating,
-                                      imageUrl: product.imageUrl,
-                                      onCardTap: () =>
-                                          _showProductDetailSheet(product),
-                                      onAddToCartTap: () =>
-                                          _addProductToCart(product),
-                                    );
-                                  },
-                                  childCount: products.length,
-                                ),
+                                delegate: SliverChildBuilderDelegate((_, idx) {
+                                  final product = products[idx];
+                                  return YerooProductCard(
+                                    name: product.name,
+                                    description: product.description,
+                                    price: product.price,
+                                    rating: product.rating,
+                                    imageUrl: product.imageUrl,
+                                    onCardTap: () =>
+                                        _showProductDetailSheet(product),
+                                    onAddToCartTap: () =>
+                                        _addProductToCart(product),
+                                  );
+                                }, childCount: products.length),
                                 gridDelegate:
                                     const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 2,
-                                  mainAxisSpacing: 12,
-                                  crossAxisSpacing: 12,
-                                  childAspectRatio: 0.68,
-                                ),
+                                      crossAxisCount: 2,
+                                      mainAxisSpacing: 12,
+                                      crossAxisSpacing: 12,
+                                      childAspectRatio: 0.68,
+                                    ),
                               ),
                             );
                           },
@@ -480,25 +490,28 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                               ),
                               gridDelegate:
                                   const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 2,
-                                mainAxisSpacing: 12,
-                                crossAxisSpacing: 12,
-                                childAspectRatio: 0.68,
-                              ),
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: 12,
+                                    crossAxisSpacing: 12,
+                                    childAspectRatio: 0.68,
+                                  ),
                             ),
                           ),
                           error: (err, _) => SliverToBoxAdapter(
                             child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
                               child: Container(
                                 padding: const EdgeInsets.all(18),
                                 decoration: BoxDecoration(
                                   color: YerooColors.lightSurfaceTint,
-                                  borderRadius:
-                                      BorderRadius.circular(YerooRadius.lg),
+                                  borderRadius: BorderRadius.circular(
+                                    YerooRadius.lg,
+                                  ),
                                   border: Border.all(
-                                      color: YerooColors.lightBorder),
+                                    color: YerooColors.lightBorder,
+                                  ),
                                 ),
                                 child: Row(
                                   children: [
@@ -647,14 +660,13 @@ class _ShopProductDetailSheetState extends State<_ShopProductDetailSheet> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    p.name,
-                    style: YerooTypography.sectionTitle,
-                  ),
+                  child: Text(p.name, style: YerooTypography.sectionTitle),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: YerooColors.vividYellow,
                     borderRadius: BorderRadius.circular(10),
@@ -713,10 +725,7 @@ class _ShopProductDetailSheetState extends State<_ShopProductDetailSheet> {
                           ? () => setState(() => _quantity--)
                           : null,
                     ),
-                    Text(
-                      '$_quantity',
-                      style: YerooTypography.sectionTitle,
-                    ),
+                    Text('$_quantity', style: YerooTypography.sectionTitle),
                     IconButton(
                       icon: const Icon(
                         Icons.add_circle_outline_rounded,

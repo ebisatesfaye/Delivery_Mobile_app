@@ -59,7 +59,8 @@ class _RestaurantDetailsScreenState
           return false;
         }
       } else if (_selectedCategory == 'Specials') {
-        final isSpecialMatch = item.isSpecial ||
+        final isSpecialMatch =
+            item.isSpecial ||
             item.category.toLowerCase().contains('special') ||
             item.name.toLowerCase().contains('special');
         if (!isSpecialMatch) return false;
@@ -186,8 +187,9 @@ class _RestaurantDetailsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final detailsAsync =
-        ref.watch(restaurantDetailsProvider(widget.restaurantId));
+    final detailsAsync = ref.watch(
+      restaurantDetailsProvider(widget.restaurantId),
+    );
     final locationAsync = ref.watch(customerLocationProvider);
     final authState = ref.watch(authProvider);
 
@@ -212,11 +214,7 @@ class _RestaurantDetailsScreenState
                   areaName: locationAsync.valueOrNull?.areaName ?? 'Nekemte',
                   onLocationTap: () {
                     setState(() => _isProfileMenuOpen = false);
-                    showLocationPickerSheet(
-                      context,
-                      ref,
-                      locationAsync.valueOrNull,
-                    );
+                    showLocationPickerSheet(context, ref);
                   },
                   onProfileTap: () {
                     setState(() => _isProfileMenuOpen = !_isProfileMenuOpen);
@@ -254,16 +252,21 @@ class _RestaurantDetailsScreenState
                               child: _RestaurantInfoBanner(
                                 restaurant: restaurant,
                                 distanceKm: distanceKm,
-                                reviewsText:
-                                    _formatReviewCount(restaurant.reviewCount),
+                                reviewsText: _formatReviewCount(
+                                  restaurant.reviewCount,
+                                ),
                               ),
                             ),
 
                             // C. Restaurant Food Search
                             SliverToBoxAdapter(
                               child: Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  16,
+                                  14,
+                                ),
                                 child: YerooSearchField(
                                   controller: _searchController,
                                   hintText: 'Search in this restaurant...',
@@ -314,11 +317,11 @@ class _RestaurantDetailsScreenState
                                               color: selected
                                                   ? YerooColors.vividYellow
                                                   : YerooColors
-                                                      .lightSurfaceTint,
+                                                        .lightSurfaceTint,
                                               borderRadius:
                                                   BorderRadius.circular(
-                                                YerooRadius.pill,
-                                              ),
+                                                    YerooRadius.pill,
+                                                  ),
                                               border: Border.all(
                                                 color: selected
                                                     ? YerooColors.vividYellow
@@ -329,11 +332,11 @@ class _RestaurantDetailsScreenState
                                               tab,
                                               style: YerooTypography.buttonLabel
                                                   .copyWith(
-                                                fontSize: 13.5,
-                                                fontWeight: selected
-                                                    ? FontWeight.w800
-                                                    : FontWeight.w600,
-                                              ),
+                                                    fontSize: 13.5,
+                                                    fontWeight: selected
+                                                        ? FontWeight.w800
+                                                        : FontWeight.w600,
+                                                  ),
                                             ),
                                           ),
                                           const SizedBox(height: 5),
@@ -399,7 +402,8 @@ class _RestaurantDetailsScreenState
                                           style: YerooTypography.cardSubtitle,
                                         ),
                                         if (_searchQuery.isNotEmpty ||
-                                            _selectedCategory != 'All Items') ...[
+                                            _selectedCategory !=
+                                                'All Items') ...[
                                           const SizedBox(height: 12),
                                           YerooPrimaryButton(
                                             label: 'Show All Items',
@@ -419,8 +423,12 @@ class _RestaurantDetailsScreenState
                               )
                             else
                               SliverPadding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  4,
+                                  16,
+                                  20,
+                                ),
                                 sliver: SliverList.separated(
                                   itemCount: visibleItems.length,
                                   separatorBuilder: (_, __) =>
@@ -434,9 +442,9 @@ class _RestaurantDetailsScreenState
                                       imageUrl: item.imageUrl,
                                       onCardTap: () =>
                                           _showItemCustomizationSheet(
-                                        restaurant,
-                                        item,
-                                      ),
+                                            restaurant,
+                                            item,
+                                          ),
                                       onAddTap: () => _quickAddOrCustomize(
                                         restaurant,
                                         item,
@@ -540,8 +548,9 @@ class _RestaurantInfoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final distancePart =
-        distanceKm != null ? '${distanceKm!.toStringAsFixed(1)} km • ' : '';
+    final distancePart = distanceKm != null
+        ? '${distanceKm!.toStringAsFixed(1)} km • '
+        : '';
 
     return ClipPath(
       clipper: _BannerBottomCurveClipper(),
@@ -582,14 +591,12 @@ class _RestaurantInfoBanner extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: YerooColors.white,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: YerooColors.white,
-                        width: 2,
-                      ),
+                      border: Border.all(color: YerooColors.white, width: 2),
                       boxShadow: YerooShadows.card,
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: restaurant.logoUrl != null &&
+                    child:
+                        restaurant.logoUrl != null &&
                             restaurant.logoUrl!.isNotEmpty
                         ? Image.network(
                             restaurant.logoUrl!,
@@ -647,11 +654,11 @@ class _RestaurantInfoBanner extends StatelessWidget {
                                 '$distancePart${restaurant.deliveryTimeRange}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style:
-                                    YerooTypography.greetingSubtitle.copyWith(
-                                  fontSize: 12.5,
-                                  color: YerooColors.white,
-                                ),
+                                style: YerooTypography.greetingSubtitle
+                                    .copyWith(
+                                      fontSize: 12.5,
+                                      color: YerooColors.white,
+                                    ),
                               ),
                             ),
                           ],
@@ -667,8 +674,10 @@ class _RestaurantInfoBanner extends StatelessWidget {
               right: 16,
               bottom: 18,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: YerooColors.richBlack,
                   borderRadius: BorderRadius.circular(YerooRadius.pill),
@@ -881,10 +890,7 @@ class _MenuItemCustomizerSheetState
             ),
             const Divider(height: 28, color: YerooColors.lightBorder),
             if (widget.menuItem.variants.isNotEmpty) ...[
-              Text(
-                'Select Portion',
-                style: YerooTypography.cardTitle,
-              ),
+              Text('Select Portion', style: YerooTypography.cardTitle),
               const SizedBox(height: 8),
               ...widget.menuItem.variants.map((variant) {
                 return RadioListTile<MenuVariant>(

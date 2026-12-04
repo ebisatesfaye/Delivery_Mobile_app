@@ -75,16 +75,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         switch (loc.trackingStatus) {
           case LocationTrackingStatus.gpsActive:
             return 'Tracking your location...';
-          case LocationTrackingStatus.manualSelection:
-            return 'Manual area • Tap to change';
           case LocationTrackingStatus.serviceDisabled:
-            return 'Location off • Tap to select';
+            return 'Turn on device location';
           case LocationTrackingStatus.permissionDenied:
-            return 'Select location manually';
+            return 'Location access required';
         }
       },
       loading: () => 'Tracking your location...',
-      error: (_, __) => 'Select location manually',
+      error: (_, __) => 'Location access required',
     );
   }
 
@@ -184,22 +182,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     margin: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                     ),
-                                    color: YerooColors.white
-                                        .withValues(alpha: 0.22),
+                                    color: YerooColors.white.withValues(
+                                      alpha: 0.22,
+                                    ),
                                   ),
                                   Expanded(
                                     child: InkWell(
                                       onTap: () {
                                         setState(
-                                            () => _isProfileMenuOpen = false);
-                                        showLocationPickerSheet(
-                                          context,
-                                          ref,
-                                          locationAsync.valueOrNull,
+                                          () => _isProfileMenuOpen = false,
                                         );
+                                        showLocationPickerSheet(context, ref);
                                       },
-                                      borderRadius:
-                                          BorderRadius.circular(YerooRadius.md),
+                                      borderRadius: BorderRadius.circular(
+                                        YerooRadius.md,
+                                      ),
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 4,
@@ -249,8 +246,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                           style: YerooTypography
                                                               .brandPrimary
                                                               .copyWith(
-                                                            fontSize: 15,
-                                                          ),
+                                                                fontSize: 15,
+                                                              ),
                                                         ),
                                                       ),
                                                       const SizedBox(width: 3),
@@ -265,17 +262,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   ),
                                                   Text(
                                                     _trackingStatusText(
-                                                        locationAsync),
+                                                      locationAsync,
+                                                    ),
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                     style: YerooTypography
                                                         .caption
                                                         .copyWith(
-                                                      color: YerooColors
-                                                          .mutedOnDark,
-                                                      fontSize: 11,
-                                                    ),
+                                                          color: YerooColors
+                                                              .mutedOnDark,
+                                                          fontSize: 11,
+                                                        ),
                                                   ),
                                                 ],
                                               ),
@@ -318,8 +316,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                             // B. User Greeting
                             Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 18, 16, 18),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                18,
+                                16,
+                                18,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -371,8 +373,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         data: (banners) {
                           if (banners.isEmpty) return const SizedBox.shrink();
                           return YerooPromoCarousel(
-                            banners:
-                                banners.map((b) => b.toBannerItem()).toList(),
+                            banners: banners
+                                .map((b) => b.toBannerItem())
+                                .toList(),
                             onBannerTap: _handleBannerAction,
                           );
                         },
@@ -423,8 +426,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   return;
                                 }
                                 ref
-                                    .read(selectedCategoryProvider.notifier)
-                                    .state = category;
+                                        .read(selectedCategoryProvider.notifier)
+                                        .state =
+                                    category;
                               },
                             );
                           },
@@ -635,11 +639,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: YerooSectionHeader(
             title: '${category.label} Services',
             actionLabel: 'Custom Request',
-            onActionTap: () => showServiceRequestSheet(
-              context,
-              ref,
-              category: category,
-            ),
+            onActionTap: () =>
+                showServiceRequestSheet(context, ref, category: category),
           ),
         ),
         const SizedBox(height: 14),
@@ -649,13 +650,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               return _buildEmptyState(
                 icon: Icons.local_shipping_outlined,
                 title: 'No ${category.label.toLowerCase()} partners listed yet',
-                subtitle: 'Submit a custom ${category.label.toLowerCase()} request anytime.',
+                subtitle:
+                    'Submit a custom ${category.label.toLowerCase()} request anytime.',
                 actionLabel: 'Request ${category.label}',
-                onActionTap: () => showServiceRequestSheet(
-                  context,
-                  ref,
-                  category: category,
-                ),
+                onActionTap: () =>
+                    showServiceRequestSheet(context, ref, category: category),
               );
             }
 
@@ -705,10 +704,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildSearchResultsSection(
-    String query,
-    CustomerLocation? location,
-  ) {
+  Widget _buildSearchResultsSection(String query, CustomerLocation? location) {
     final searchAsync = ref.watch(unifiedSearchProvider);
     final selectedCategory = ref.watch(selectedCategoryProvider);
 
@@ -728,12 +724,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               final filteredServices = selectedCategory == ServiceCategory.food
                   ? result.services
                   : result.services
-                      .where((s) => s.category == selectedCategory)
-                      .toList();
+                        .where((s) => s.category == selectedCategory)
+                        .toList();
 
               final noMatches = (selectedCategory == ServiceCategory.food
-                      ? result.isEmpty
-                      : filteredServices.isEmpty);
+                  ? result.isEmpty
+                  : filteredServices.isEmpty);
 
               if (noMatches) {
                 return _buildEmptyState(
@@ -756,90 +752,92 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       style: YerooTypography.cardTitle,
                     ),
                     const SizedBox(height: 8),
-                    ...result.menuItems.map((item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: YerooSurfaceCard(
-                            padding: const EdgeInsets.all(10),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => RestaurantDetailsScreen(
-                                    restaurantId: item.restaurantId,
-                                  ),
+                    ...result.menuItems.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: YerooSurfaceCard(
+                          padding: const EdgeInsets.all(10),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => RestaurantDetailsScreen(
+                                  restaurantId: item.restaurantId,
                                 ),
-                              );
-                            },
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius:
-                                      BorderRadius.circular(YerooRadius.md),
-                                  child: Image.network(
-                                    item.imageUrl,
+                              ),
+                            );
+                          },
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  YerooRadius.md,
+                                ),
+                                child: Image.network(
+                                  item.imageUrl,
+                                  width: 60,
+                                  height: 60,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
                                     width: 60,
                                     height: 60,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      width: 60,
-                                      height: 60,
-                                      color: YerooColors.richBlack,
-                                      child: const Icon(
-                                        Icons.restaurant_menu_rounded,
-                                        color: YerooColors.vividYellow,
-                                      ),
+                                    color: YerooColors.richBlack,
+                                    child: const Icon(
+                                      Icons.restaurant_menu_rounded,
+                                      color: YerooColors.vividYellow,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: YerooTypography.cardTitle,
-                                      ),
-                                      Text(
-                                        '${item.restaurantName} • ${item.category}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: YerooTypography.cardSubtitle,
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${item.price.toInt()} ETB',
-                                        style: YerooTypography.buttonLabel
-                                            .copyWith(fontSize: 12.5),
-                                      ),
-                                    ],
-                                  ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: YerooTypography.cardTitle,
+                                    ),
+                                    Text(
+                                      '${item.restaurantName} • ${item.category}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: YerooTypography.cardSubtitle,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '${item.price.toInt()} ETB',
+                                      style: YerooTypography.buttonLabel
+                                          .copyWith(fontSize: 12.5),
+                                    ),
+                                  ],
                                 ),
-                                YerooPrimaryButton(
-                                  label: 'Order',
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  fontSize: 12,
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => RestaurantDetailsScreen(
-                                          restaurantId: item.restaurantId,
-                                        ),
-                                      ),
-                                    );
-                                  },
+                              ),
+                              YerooPrimaryButton(
+                                label: 'Order',
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
                                 ),
-                              ],
-                            ),
+                                fontSize: 12,
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => RestaurantDetailsScreen(
+                                        restaurantId: item.restaurantId,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
-                        )),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 10),
                   ],
                   if (selectedCategory == ServiceCategory.food &&
@@ -866,17 +864,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => RestaurantDetailsScreen(
-                                  restaurantId: r.id,
-                                ),
+                                builder: (_) =>
+                                    RestaurantDetailsScreen(restaurantId: r.id),
                               ),
                             );
                           },
                           child: Row(
                             children: [
                               ClipRRect(
-                                borderRadius:
-                                    BorderRadius.circular(YerooRadius.md),
+                                borderRadius: BorderRadius.circular(
+                                  YerooRadius.md,
+                                ),
                                 child: Image.network(
                                   r.coverImage,
                                   width: 60,
@@ -943,86 +941,88 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       style: YerooTypography.cardTitle,
                     ),
                     const SizedBox(height: 8),
-                    ...result.shopProducts.map((product) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: YerooSurfaceCard(
-                            padding: const EdgeInsets.all(10),
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const ShoppingScreen(),
+                    ...result.shopProducts.map(
+                      (product) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: YerooSurfaceCard(
+                          padding: const EdgeInsets.all(10),
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ShoppingScreen(),
+                              ),
+                            );
+                          },
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  YerooRadius.md,
                                 ),
-                              );
-                            },
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius:
-                                      BorderRadius.circular(YerooRadius.md),
-                                  child: Image.network(
-                                    product.imageUrl,
+                                child: Image.network(
+                                  product.imageUrl,
+                                  width: 60,
+                                  height: 60,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
                                     width: 60,
                                     height: 60,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      width: 60,
-                                      height: 60,
-                                      color: YerooColors.richBlack,
-                                      child: const Icon(
-                                        Icons.shopping_bag_rounded,
-                                        color: YerooColors.vividYellow,
-                                      ),
+                                    color: YerooColors.richBlack,
+                                    child: const Icon(
+                                      Icons.shopping_bag_rounded,
+                                      color: YerooColors.vividYellow,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        product.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: YerooTypography.cardTitle,
-                                      ),
-                                      Text(
-                                        '${product.vendorName} • ${product.category}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: YerooTypography.cardSubtitle,
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'ETB ${product.price.toInt()}',
-                                        style: YerooTypography.buttonLabel
-                                            .copyWith(fontSize: 12.5),
-                                      ),
-                                    ],
-                                  ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      product.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: YerooTypography.cardTitle,
+                                    ),
+                                    Text(
+                                      '${product.vendorName} • ${product.category}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: YerooTypography.cardSubtitle,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      'ETB ${product.price.toInt()}',
+                                      style: YerooTypography.buttonLabel
+                                          .copyWith(fontSize: 12.5),
+                                    ),
+                                  ],
                                 ),
-                                YerooPrimaryButton(
-                                  label: 'Shop',
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  fontSize: 12,
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const ShoppingScreen(),
-                                      ),
-                                    );
-                                  },
+                              ),
+                              YerooPrimaryButton(
+                                label: 'Shop',
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
                                 ),
-                              ],
-                            ),
+                                fontSize: 12,
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const ShoppingScreen(),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
                           ),
-                        )),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 10),
                   ],
                   if (filteredServices.isNotEmpty) ...[
@@ -1031,74 +1031,76 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       style: YerooTypography.cardTitle,
                     ),
                     const SizedBox(height: 8),
-                    ...filteredServices.map((svc) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: YerooSurfaceCard(
-                            padding: const EdgeInsets.all(10),
-                            onTap: () => showServiceRequestSheet(
-                              context,
-                              ref,
-                              category: svc.category,
-                              preselectedService: svc,
-                            ),
-                            child: Row(
-                              children: [
-                                ClipRRect(
-                                  borderRadius:
-                                      BorderRadius.circular(YerooRadius.md),
-                                  child: Image.network(
-                                    svc.coverImage,
+                    ...filteredServices.map(
+                      (svc) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: YerooSurfaceCard(
+                          padding: const EdgeInsets.all(10),
+                          onTap: () => showServiceRequestSheet(
+                            context,
+                            ref,
+                            category: svc.category,
+                            preselectedService: svc,
+                          ),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  YerooRadius.md,
+                                ),
+                                child: Image.network(
+                                  svc.coverImage,
+                                  width: 60,
+                                  height: 60,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
                                     width: 60,
                                     height: 60,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
-                                      width: 60,
-                                      height: 60,
-                                      color: YerooColors.richBlack,
-                                      child: const Icon(
-                                        Icons.local_shipping_rounded,
-                                        color: YerooColors.vividYellow,
-                                      ),
+                                    color: YerooColors.richBlack,
+                                    child: const Icon(
+                                      Icons.local_shipping_rounded,
+                                      color: YerooColors.vividYellow,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        svc.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: YerooTypography.cardTitle,
-                                      ),
-                                      Text(
-                                        '${svc.category.label} • ${svc.estimatedTime}',
-                                        style: YerooTypography.cardSubtitle,
-                                      ),
-                                    ],
-                                  ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      svc.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: YerooTypography.cardTitle,
+                                    ),
+                                    Text(
+                                      '${svc.category.label} • ${svc.estimatedTime}',
+                                      style: YerooTypography.cardSubtitle,
+                                    ),
+                                  ],
                                 ),
-                                YerooPrimaryButton(
-                                  label: 'Request',
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  fontSize: 12,
-                                  onPressed: () => showServiceRequestSheet(
-                                    context,
-                                    ref,
-                                    category: svc.category,
-                                    preselectedService: svc,
-                                  ),
+                              ),
+                              YerooPrimaryButton(
+                                label: 'Request',
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
                                 ),
-                              ],
-                            ),
+                                fontSize: 12,
+                                onPressed: () => showServiceRequestSheet(
+                                  context,
+                                  ref,
+                                  category: svc.category,
+                                  preselectedService: svc,
+                                ),
+                              ),
+                            ],
                           ),
-                        )),
+                        ),
+                      ),
+                    ),
                   ],
                 ],
               );
@@ -1151,10 +1153,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           if (actionLabel != null && onActionTap != null) ...[
             const SizedBox(height: 12),
-            YerooPrimaryButton(
-              label: actionLabel,
-              onPressed: onActionTap,
-            ),
+            YerooPrimaryButton(label: actionLabel, onPressed: onActionTap),
           ],
         ],
       ),
@@ -1177,9 +1176,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           const Icon(Icons.wifi_off_rounded, color: YerooColors.richBlack),
           const SizedBox(width: 12),
-          Expanded(
-            child: Text(message, style: YerooTypography.cardSubtitle),
-          ),
+          Expanded(child: Text(message, style: YerooTypography.cardSubtitle)),
           const SizedBox(width: 8),
           YerooPrimaryButton(
             label: 'Retry',

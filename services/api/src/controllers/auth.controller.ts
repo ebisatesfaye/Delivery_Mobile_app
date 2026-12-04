@@ -229,7 +229,7 @@ export async function updateName(req: AuthenticatedRequest, res: Response) {
 
 export async function register(req: AuthenticatedRequest, res: Response) {
   try {
-    const { name, email, phone, password, role } = req.body;
+    const { name, email, phone, password } = req.body;
 
     if (!name || !email || !phone || !password) {
       return res.status(400).json({ error: 'All fields are required' });
@@ -250,7 +250,7 @@ export async function register(req: AuthenticatedRequest, res: Response) {
         email,
         phone,
         password: hashedPassword,
-        role: role || 'CUSTOMER'
+        role: 'CUSTOMER'
       }
     });
 
@@ -261,6 +261,101 @@ export async function register(req: AuthenticatedRequest, res: Response) {
       user: publicUser(user)
     });
   } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function registerVendor(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { name, email, phone, password, store } = req.body || {};
+    const normalizedName = typeof name === 'string' ? name.trim() : '';
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const normalizedPhone = typeof phone === 'string' ? normalizePhone(phone) : '';
+
+    if (!normalizedName || !normalizedEmail || !normalizedPhone || !password || !store) {
+      return res.status(400).json({ error: 'Name, email, phone, password, and store details are required' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'A valid email address is required' });
+    }
+    if (normalizedPhone.length < 9) {
+      return res.status(400).json({ error: 'A valid phone number is required' });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    const storeName = typeof store.name === 'string' ? store.name.trim() : '';
+    const description = typeof store.description === 'string' ? store.description.trim() : '';
+    const neighborhood = typeof store.neighborhood === 'string' ? store.neighborhood.trim() : '';
+    const landmark = typeof store.landmark === 'string' ? store.landmark.trim() : '';
+    const coverImage = typeof store.coverImage === 'string' ? store.coverImage.trim() : '';
+    if (!storeName || !description || !neighborhood || !landmark || !coverImage) {
+      return res.status(400).json({
+        error: 'Store name, description, neighborhood, landmark, and cover image are required',
+      });
+    }
+
+    const latitude = store.latitude === undefined ? 9.09 : Number(store.latitude);
+    const longitude = store.longitude === undefined ? 36.55 : Number(store.longitude);
+    const deliveryFee = store.deliveryFee === undefined ? 50 : Number(store.deliveryFee);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      return res.status(400).json({ error: 'Store latitude must be between -90 and 90' });
+    }
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      return res.status(400).json({ error: 'Store longitude must be between -180 and 180' });
+    }
+    if (!Number.isFinite(deliveryFee) || deliveryFee < 0) {
+      return res.status(400).json({ error: 'Delivery fee must be zero or greater' });
+    }
+
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (existingUser) {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
+
+    const hashedPassword = await bcrypt.hash(String(password), 10);
+    const { user, vendor } = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          name: normalizedName,
+          email: normalizedEmail,
+          phone: normalizedPhone,
+          password: hashedPassword,
+          role: 'OWNER',
+        },
+      });
+      const createdVendor = await tx.shopVendor.create({
+        data: {
+          ownerUserId: createdUser.id,
+          name: storeName,
+          description,
+          neighborhood,
+          landmark,
+          latitude,
+          longitude,
+          coverImage,
+          logoUrl: typeof store.logoUrl === 'string' && store.logoUrl.trim()
+            ? store.logoUrl.trim()
+            : null,
+          deliveryTimeRange: typeof store.deliveryTimeRange === 'string' && store.deliveryTimeRange.trim()
+            ? store.deliveryTimeRange.trim()
+            : '25-40 min',
+          deliveryFee,
+        },
+      });
+      return { user: createdUser, vendor: createdVendor };
+    });
+
+    return res.status(201).json({
+      token: signToken(user),
+      user: publicUser(user),
+      vendor: { id: vendor.id, name: vendor.name },
+    });
+  } catch (error: any) {
+    if (error?.code === 'P2002') {
+      return res.status(409).json({ error: 'Email already registered' });
+    }
     return res.status(500).json({ error: error.message || 'Server error' });
   }
 }

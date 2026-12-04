@@ -1,376 +1,203 @@
-import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/api_client.dart';
+import 'package:intl/intl.dart';
 import '../../core/location_service.dart';
-import '../../core/theme.dart';
+import '../../core/widgets/yeroo_components.dart';
+import '../../core/yeroo_design_system.dart';
 import '../cart/cart_provider.dart';
-import '../orders/order_tracking_screen.dart';
+import '../home/home_providers.dart';
+import '../home/shared_bottom_nav.dart';
+import 'checkout_components.dart';
+import 'payment_models.dart';
+import 'payment_service.dart';
 
 class PaymentMethodScreen extends ConsumerStatefulWidget {
+  final double amount;
   final String neighborhood;
   final String landmark;
 
   const PaymentMethodScreen({
     super.key,
+    required this.amount,
     required this.neighborhood,
     required this.landmark,
   });
 
   @override
-  ConsumerState<PaymentMethodScreen> createState() => _PaymentMethodScreenState();
+  ConsumerState<PaymentMethodScreen> createState() =>
+      _PaymentMethodScreenState();
 }
 
 class _PaymentMethodScreenState extends ConsumerState<PaymentMethodScreen> {
-  String _selectedMethod = 'TELEBIRR'; // TELEBIRR, CBE_BIRR, CHAPA, AMOLE, CASH_ON_DELIVERY
-
-  final List<Map<String, dynamic>> _methods = [
-    {
-      'id': 'TELEBIRR',
-      'name': 'TeleBirr',
-      'subtitle': 'Pay with Ethio Telecom TeleBirr',
-      'icon': Icons.phone_android,
-      'color': Color(0xFF007DFE),
-    },
-    {
-      'id': 'CBE_BIRR',
-      'name': 'CBE Birr',
-      'subtitle': 'Commercial Bank of Ethiopia',
-      'icon': Icons.account_balance,
-      'color': Color(0xFF8E24AA),
-    },
-    {
-      'id': 'CHAPA',
-      'name': 'Chapa',
-      'subtitle': 'Secure online payment gateway',
-      'icon': Icons.credit_card,
-      'color': Color(0xFFEC6023),
-    },
-    {
-      'id': 'AMOLE',
-      'name': 'Amole',
-      'subtitle': 'Dashen Bank digital wallet',
-      'icon': Icons.wallet,
-      'color': Color(0xFFFFB300),
-    },
-    {
-      'id': 'CASH_ON_DELIVERY',
-      'name': 'Cash on Delivery',
-      'subtitle': 'Pay the courier at your gate',
-      'icon': Icons.local_shipping,
-      'color': Color(0xFF1DB954),
-    },
-  ];
+  bool _submittingCashOrder = false;
 
   @override
   Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
+    final selectedId = ref.watch(selectedPaymentMethodProvider);
+    final selectedMethod = paymentMethodById(selectedId);
 
     return Scaffold(
-      backgroundColor: SimboTheme.backgroundDark,
-      appBar: AppBar(
-        backgroundColor: SimboTheme.backgroundDark,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Choose Payment Method',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-      ),
+      backgroundColor: YerooColors.white,
       body: Column(
         children: [
+          const CheckoutAppHeader(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Choose Payment Method',
+                style: YerooTypography.sectionTitle.copyWith(fontSize: 22),
+              ),
+            ),
+          ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Total Amount Box
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: SimboTheme.surfaceDark,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: SimboTheme.primaryOrange.withValues(alpha: 0.15),
-                        width: 1,
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          '${cart.total.toInt()} ETB',
-                          style: const TextStyle(
-                            color: SimboTheme.primaryOrange,
-                            fontSize: 32,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Total amount to pay',
-                          style: TextStyle(
-                            color: SimboTheme.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
+                  _PaymentAmountCard(amount: widget.amount),
+                  const SizedBox(height: 22),
+                  Text(
                     'SELECT PAYMENT METHOD',
-                    style: TextStyle(
-                      color: SimboTheme.textSecondary,
+                    style: YerooTypography.caption.copyWith(
+                      color: YerooColors.richBlack,
                       fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.0,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Payment method rows
-                  ..._methods.map((method) {
-                    final isSelected = _selectedMethod == method['id'];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12.0),
-                      child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            _selectedMethod = method['id'];
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: SimboTheme.surfaceDark,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isSelected
-                                  ? SimboTheme.primaryOrange
-                                  : Colors.white.withValues(alpha: 0.06),
-                              width: isSelected ? 1.5 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: (method['color'] as Color).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(
-                                  method['icon'] as IconData,
-                                  color: method['color'] as Color,
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      method['name'] as String,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      method['subtitle'] as String,
-                                      style: const TextStyle(
-                                        color: SimboTheme.textSecondary,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? SimboTheme.primaryOrange
-                                        : Colors.white24,
-                                    width: isSelected ? 6 : 2,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+                  const SizedBox(height: 12),
+                  for (final method in paymentMethodOptions) ...[
+                    PaymentMethodCard(
+                      method: method,
+                      selected: method.id == selectedId,
+                      onTap: () {
+                        ref.read(selectedPaymentMethodProvider.notifier).state =
+                            method.id;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                 ],
               ),
             ),
           ),
-
-          // Bottom Button
           Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: ElevatedButton(
-              onPressed: () {
-                if (_selectedMethod == 'CASH_ON_DELIVERY') {
-                  _createOrderDirectly('CASH_ON_DELIVERY');
-                } else {
-                  // Navigate to confirmation page for digital methods
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ConfirmPaymentScreen(
-                        methodId: _selectedMethod,
-                        methodData: _methods.firstWhere((m) => m['id'] == _selectedMethod),
-                        neighborhood: widget.neighborhood,
-                        landmark: widget.landmark,
-                      ),
-                    ),
-                  );
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: SimboTheme.primaryOrange,
-                foregroundColor: SimboTheme.backgroundDark,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: const BoxDecoration(
-                      color: Colors.black12,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'N',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  const Text(
-                    'Continue to Pay',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const Spacer(),
-                  const SizedBox(width: 28),
-                ],
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: _PaymentActionButton(
+              label: selectedMethod.id == 'CASH_ON_DELIVERY'
+                  ? 'Place Order'
+                  : 'Continue to Pay',
+              isLoading: _submittingCashOrder,
+              onPressed: cart.items.isEmpty || _submittingCashOrder
+                  ? null
+                  : () => _continueWithMethod(selectedMethod),
             ),
           ),
         ],
       ),
+      bottomNavigationBar: const YerooSharedBottomNav(activeIndex: 0),
     );
   }
 
-  void _createOrderDirectly(String method) async {
-    final cart = ref.read(cartProvider);
-    final location = ref.read(customerLocationProvider).valueOrNull ??
-        CustomerLocation.nekemteCenter;
+  void _continueWithMethod(PaymentMethodOption method) {
+    if (method.id == 'CASH_ON_DELIVERY') {
+      _submitCashOrder();
+      return;
+    }
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(
-        child: CircularProgressIndicator(color: SimboTheme.primaryOrange),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ConfirmPaymentScreen(
+          methodId: method.id,
+          amount: widget.amount,
+          neighborhood: widget.neighborhood,
+          landmark: widget.landmark,
+        ),
       ),
     );
+  }
 
-    try {
-      final orderPayload = {
-        if (cart.restaurantId != null) 'restaurantId': cart.restaurantId,
-        'paymentMethod': method,
-        'neighborhood': widget.neighborhood,
-        'landmark': widget.landmark,
-        'latitude': location.latitude,
-        'longitude': location.longitude,
-        'items': cart.items.map((item) => item.toOrderItemPayload()).toList(),
-      };
-
-      final response = await ApiClient().post('/api/orders', orderPayload);
-      
-      if (!mounted) return;
-      Navigator.pop(context); // Close loading dialog
-
-      if (response.statusCode == 201) {
-        final body = jsonDecode(response.body);
-        final orderData = body['order'];
-        final orderId = orderData['id'];
-
-        ref.read(cartProvider.notifier).clearCart();
-
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PaymentSuccessfulScreen(
-              orderId: orderId,
-              paymentMethod: 'Cash on Delivery',
-              amount: cart.total,
-            ),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to place order.'), backgroundColor: SimboTheme.errorRed),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connection error.'), backgroundColor: SimboTheme.errorRed),
-      );
+  Future<void> _submitCashOrder() async {
+    if (_submittingCashOrder) return;
+    final location = ref.read(customerLocationProvider).valueOrNull;
+    if (location == null ||
+        location.isFallback ||
+        location.trackingStatus != LocationTrackingStatus.gpsActive) {
+      _showError('A current GPS location is required to place your order.');
+      return;
     }
+
+    setState(() => _submittingCashOrder = true);
+    try {
+      final result = await ref
+          .read(paymentServiceProvider)
+          .submitOrder(
+            cart: ref.read(cartProvider),
+            location: location,
+            neighborhood: widget.neighborhood,
+            landmark: widget.landmark,
+            paymentMethod: 'CASH_ON_DELIVERY',
+            amount: widget.amount,
+          );
+      if (!mounted) return;
+      ref.read(cartProvider.notifier).clearCart();
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => PaymentResultScreen(result: result)),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _submittingCashOrder = false);
+      _showError(_paymentErrorMessage(error));
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
 class ConfirmPaymentScreen extends ConsumerStatefulWidget {
   final String methodId;
-  final Map<String, dynamic> methodData;
+  final double amount;
   final String neighborhood;
   final String landmark;
 
   const ConfirmPaymentScreen({
     super.key,
     required this.methodId,
-    required this.methodData,
+    required this.amount,
     required this.neighborhood,
     required this.landmark,
   });
 
   @override
-  ConsumerState<ConfirmPaymentScreen> createState() => _ConfirmPaymentScreenState();
+  ConsumerState<ConfirmPaymentScreen> createState() =>
+      _ConfirmPaymentScreenState();
 }
 
 class _ConfirmPaymentScreenState extends ConsumerState<ConfirmPaymentScreen> {
-  final _phoneController = TextEditingController();
-  bool _isPaying = false;
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _phoneController;
+  bool _isSubmitting = false;
+
+  PaymentMethodOption get _method => paymentMethodById(widget.methodId);
+
+  @override
+  void initState() {
+    super.initState();
+    _phoneController = TextEditingController(
+      text: ref.read(paymentPhoneNumberProvider),
+    );
+  }
 
   @override
   void dispose() {
@@ -380,435 +207,579 @@ class _ConfirmPaymentScreenState extends ConsumerState<ConfirmPaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cart = ref.watch(cartProvider);
-
     return Scaffold(
-      backgroundColor: SimboTheme.backgroundDark,
-      appBar: AppBar(
-        backgroundColor: SimboTheme.backgroundDark,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Confirm Payment',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-      ),
+      backgroundColor: YerooColors.white,
       body: Column(
         children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Selected payment details box
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: SimboTheme.surfaceDark,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: (widget.methodData['color'] as Color).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            widget.methodData['icon'] as IconData,
-                            color: widget.methodData['color'] as Color,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.methodData['name'] as String,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.methodData['subtitle'] as String,
-                                style: const TextStyle(
-                                  color: SimboTheme.textSecondary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  const Text(
-                    'Mobile Phone Number',
-                    style: TextStyle(
-                      color: SimboTheme.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Phone Input with Country Code prefix box
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                        decoration: BoxDecoration(
-                          color: SimboTheme.surfaceDark,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                        ),
-                        child: const Text(
-                          '+251',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          style: const TextStyle(color: Colors.white, fontSize: 16),
-                          decoration: const InputDecoration(
-                            hintText: '985858585',
-                            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'You will receive a push notification to approve the payment.',
-                    style: TextStyle(
-                      color: SimboTheme.textSecondary,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Order Total card
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: SimboTheme.surfaceDark,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'ORDER TOTAL',
-                          style: TextStyle(
-                            color: SimboTheme.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${cart.total.toInt()} ETB',
-                          style: const TextStyle(
-                            color: SimboTheme.primaryOrange,
-                            fontSize: 30,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Taxes and service charges included',
-                          style: TextStyle(
-                            color: SimboTheme.textSecondary,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          const CheckoutAppHeader(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Confirm Payment',
+                style: YerooTypography.sectionTitle.copyWith(fontSize: 22),
               ),
             ),
           ),
-
-          // Bottom Pay Button
-          Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: _isPaying
-                ? const Center(child: CircularProgressIndicator(color: SimboTheme.primaryOrange))
-                : ElevatedButton(
-                    onPressed: _performMockPayment,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF007DFE), // blue payment button
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                      ),
+          Expanded(
+            child: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ProviderSummaryCard(method: _method),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Mobile Phone Number',
+                      style: YerooTypography.cardTitle.copyWith(fontSize: 14),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          decoration: const BoxDecoration(
-                            color: Colors.white12,
-                            shape: BoxShape.circle,
+                    const SizedBox(height: 9),
+                    PhoneNumberInput(
+                      controller: _phoneController,
+                      onChanged: (value) =>
+                          ref.read(paymentPhoneNumberProvider.notifier).state =
+                              value,
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: YerooColors.yellowTint,
+                        borderRadius: BorderRadius.circular(YerooRadius.md),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline_rounded,
+                            color: YerooColors.richBlack,
+                            size: 20,
                           ),
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'N',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              'Payment approval notifications will be available when this provider is connected.',
+                              style: YerooTypography.cardSubtitle.copyWith(
+                                color: YerooColors.richBlack,
+                                fontSize: 11.5,
+                              ),
                             ),
                           ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          'Pay ${widget.methodData['name']} · ${cart.total.toInt()} ETB',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const Spacer(),
-                        const SizedBox(width: 28),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 14),
+                    _OrderTotalCard(amount: widget.amount),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: _PaymentActionButton(
+              label:
+                  'Pay with ${_method.name} · ${_formatEtb(widget.amount)} ETB',
+              isLoading: _isSubmitting,
+              onPressed: _isSubmitting ? null : _submitPayment,
+            ),
           ),
         ],
+      ),
+      bottomNavigationBar: AbsorbPointer(
+        absorbing: _isSubmitting,
+        child: const YerooSharedBottomNav(activeIndex: 0),
       ),
     );
   }
 
-  void _performMockPayment() async {
-    final phone = _phoneController.text.trim();
-    if (phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter phone number.')),
-      );
+  Future<void> _submitPayment() async {
+    if (_isSubmitting || !_formKey.currentState!.validate()) return;
+
+    final location = ref.read(customerLocationProvider).valueOrNull;
+    if (location == null ||
+        location.isFallback ||
+        location.trackingStatus != LocationTrackingStatus.gpsActive) {
+      _showError('A current GPS location is required to place your order.');
       return;
     }
 
-    setState(() {
-      _isPaying = true;
-    });
-
-    final cart = ref.read(cartProvider);
-    final location = ref.read(customerLocationProvider).valueOrNull ??
-        CustomerLocation.nekemteCenter;
-
+    setState(() => _isSubmitting = true);
     try {
-      final orderPayload = {
-        if (cart.restaurantId != null) 'restaurantId': cart.restaurantId,
-        'paymentMethod': widget.methodId == 'CBE_BIRR' ? 'CHAPA' : widget.methodId, // backend supports TELEBIRR, CHAPA, CASH_ON_DELIVERY
-        'neighborhood': widget.neighborhood,
-        'landmark': widget.landmark,
-        'latitude': location.latitude,
-        'longitude': location.longitude,
-        'items': cart.items.map((item) => item.toOrderItemPayload()).toList(),
-      };
-
-      final response = await ApiClient().post('/api/orders', orderPayload);
-
-      if (response.statusCode == 201) {
-        final body = jsonDecode(response.body);
-        final orderData = body['order'];
-        final orderId = orderData['id'];
-
-        ref.read(cartProvider.notifier).clearCart();
-
-        if (!mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PaymentSuccessfulScreen(
-              orderId: orderId,
-              paymentMethod: widget.methodData['name'] as String,
-              amount: cart.total,
-            ),
-          ),
-        );
-      } else {
-        setState(() {
-          _isPaying = false;
-        });
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Order failed.')),
-        );
-      }
-    } catch (_) {
-      setState(() {
-        _isPaying = false;
-      });
+      final result = await ref
+          .read(paymentServiceProvider)
+          .submitOrder(
+            cart: ref.read(cartProvider),
+            location: location,
+            neighborhood: widget.neighborhood,
+            landmark: widget.landmark,
+            paymentMethod: widget.methodId,
+            amount: widget.amount,
+            phoneNumber: '+251${_phoneController.text.trim()}',
+          );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connection error.')),
+      ref.read(cartProvider.notifier).clearCart();
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => PaymentResultScreen(result: result)),
       );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showError(_paymentErrorMessage(error));
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
-class PaymentSuccessfulScreen extends StatelessWidget {
-  final String orderId;
-  final String paymentMethod;
-  final double amount;
+class PhoneNumberInput extends StatelessWidget {
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
 
-  const PaymentSuccessfulScreen({
+  const PhoneNumberInput({
     super.key,
-    required this.orderId,
-    required this.paymentMethod,
-    required this.amount,
+    required this.controller,
+    required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    // Generate mock transaction ID
-    final random = Random();
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final txId = 'TXN' + List.generate(8, (index) => chars[random.nextInt(chars.length)]).join();
-
-    return Scaffold(
-      backgroundColor: SimboTheme.backgroundDark,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-          child: Column(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: YerooColors.white,
+            borderRadius: BorderRadius.circular(YerooRadius.md),
+            border: Border.all(color: YerooColors.lightBorder),
+          ),
+          child: const Row(
             children: [
-              const Spacer(),
-
-              // Animated scale/glow green check icon
-              Container(
-                width: 90,
-                height: 90,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: SimboTheme.successGreen.withValues(alpha: 0.12),
-                  border: Border.all(color: SimboTheme.successGreen, width: 2),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.check,
-                  color: SimboTheme.successGreen,
-                  size: 46,
-                ),
-              ),
-              const SizedBox(height: 30),
-
-              const Text(
-                'Payment Successful!',
+              Text(
+                '+251',
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
+                  color: YerooColors.richBlack,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 10),
-              const Text(
-                'Your order has been placed and the kitchen has been notified.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: SimboTheme.textSecondary,
-                  fontSize: 13,
-                ),
+              SizedBox(width: 3),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: YerooColors.mutedOnLight,
+                size: 18,
               ),
-              const SizedBox(height: 40),
-
-              // Detail box
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: SimboTheme.surfaceDark,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-                ),
-                child: Column(
-                  children: [
-                    _buildDetailRow('Order ID', '#${orderId.substring(0, min(orderId.length, 8)).toUpperCase()}', isOrange: true),
-                    const Divider(height: 24),
-                    _buildDetailRow('Payment Method', paymentMethod),
-                    const Divider(height: 24),
-                    _buildDetailRow('Transaction ID', txId),
-                    const Divider(height: 24),
-                    _buildDetailRow('Amount Paid', '${amount.toInt()} ETB', isGreen: true),
-                  ],
-                ),
-              ),
-
-              const Spacer(),
-
-              // Track Order button
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => OrderTrackingScreen(orderId: orderId),
-                    ),
-                    (route) => route.isFirst,
-                  );
-                },
-                child: const Text('Track My Order →'),
-              ),
-              const SizedBox(height: 12),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value, {bool isOrange = false, bool isGreen = false}) {
-    Color valueColor = Colors.white;
-    if (isOrange) valueColor = SimboTheme.primaryOrange;
-    if (isGreen) valueColor = SimboTheme.successGreen;
-
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: SimboTheme.textSecondary,
-            fontSize: 13,
-          ),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            color: valueColor,
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextFormField(
+            controller: controller,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.done,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(9),
+            ],
+            onChanged: onChanged,
+            style: YerooTypography.cardTitle.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+            decoration: InputDecoration(
+              hintText: '985858585',
+              hintStyle: YerooTypography.cardSubtitle.copyWith(fontSize: 14),
+              filled: true,
+              fillColor: YerooColors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 13,
+                vertical: 14,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(YerooRadius.md),
+                borderSide: const BorderSide(color: YerooColors.lightBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(YerooRadius.md),
+                borderSide: const BorderSide(color: YerooColors.lightBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(YerooRadius.md),
+                borderSide: const BorderSide(
+                  color: YerooColors.vividYellow,
+                  width: 1.6,
+                ),
+              ),
+              errorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(YerooRadius.md),
+                borderSide: const BorderSide(color: YerooColors.richBlack),
+              ),
+              focusedErrorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(YerooRadius.md),
+                borderSide: const BorderSide(
+                  color: YerooColors.richBlack,
+                  width: 1.4,
+                ),
+              ),
+            ),
+            validator: _validateEthiopianPhone,
           ),
         ),
       ],
     );
   }
 }
+
+class PaymentResultScreen extends ConsumerWidget {
+  final PaymentFlowResult result;
+
+  const PaymentResultScreen({super.key, required this.result});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isCashOnDelivery = result.status == PaymentFlowStatus.cashOnDelivery;
+    final shortOrderId = result.orderId.length > 8
+        ? result.orderId.substring(0, 8)
+        : result.orderId;
+
+    return Scaffold(
+      backgroundColor: YerooColors.white,
+      body: Column(
+        children: [
+          const CheckoutAppHeader(showBackButton: false),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 30, 20, 20),
+              child: Column(
+                children: [
+                  Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      color: YerooColors.yellowTint,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: YerooColors.vividYellow),
+                    ),
+                    child: Icon(
+                      isCashOnDelivery
+                          ? Icons.local_shipping_rounded
+                          : Icons.hourglass_top_rounded,
+                      color: YerooColors.richBlack,
+                      size: 36,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    isCashOnDelivery ? 'Order Placed' : 'Payment Pending',
+                    textAlign: TextAlign.center,
+                    style: YerooTypography.sectionTitle.copyWith(fontSize: 23),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    result.message,
+                    textAlign: TextAlign.center,
+                    style: YerooTypography.cardSubtitle.copyWith(fontSize: 13),
+                  ),
+                  const SizedBox(height: 24),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: YerooColors.lightSurfaceTint,
+                      borderRadius: BorderRadius.circular(YerooRadius.lg),
+                      border: Border.all(color: YerooColors.lightBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'ORDER REFERENCE',
+                          style: TextStyle(
+                            color: YerooColors.mutedOnLight,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          '#${shortOrderId.toUpperCase()}',
+                          style: YerooTypography.cardTitle.copyWith(
+                            fontSize: 17,
+                          ),
+                        ),
+                        const Divider(height: 24),
+                        _ResultRow(
+                          label: 'Payment Method',
+                          value: result.paymentMethod,
+                        ),
+                        const SizedBox(height: 10),
+                        _ResultRow(
+                          label: 'Order Total',
+                          value: '${_formatEtb(result.amount)} ETB',
+                        ),
+                        const SizedBox(height: 10),
+                        _ResultRow(
+                          label: 'Status',
+                          value: isCashOnDelivery
+                              ? 'Pay on delivery'
+                              : 'Awaiting provider setup',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  YerooPrimaryButton(
+                    label: 'View Orders',
+                    fullWidth: true,
+                    showArrow: true,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    fontSize: 15,
+                    onPressed: () {
+                      ref.read(currentTabProvider.notifier).state = 2;
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: const YerooSharedBottomNav(activeIndex: 2),
+    );
+  }
+}
+
+class _PaymentAmountCard extends StatelessWidget {
+  final double amount;
+
+  const _PaymentAmountCard({required this.amount});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: YerooColors.lightSurfaceTint,
+        borderRadius: BorderRadius.circular(YerooRadius.lg),
+        border: Border.all(color: YerooColors.lightBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: YerooColors.vividYellow,
+              borderRadius: BorderRadius.circular(YerooRadius.md),
+            ),
+            child: const Icon(
+              Icons.receipt_long_rounded,
+              color: YerooColors.richBlack,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total amount to pay',
+                  style: YerooTypography.cardSubtitle.copyWith(fontSize: 12),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${_formatEtb(amount)} ETB',
+                  style: YerooTypography.sectionTitle.copyWith(fontSize: 22),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProviderSummaryCard extends StatelessWidget {
+  final PaymentMethodOption method;
+
+  const _ProviderSummaryCard({required this.method});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: YerooColors.lightSurfaceTint,
+        borderRadius: BorderRadius.circular(YerooRadius.lg),
+        border: Border.all(color: YerooColors.lightBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: method.iconBackground,
+              borderRadius: BorderRadius.circular(YerooRadius.md),
+            ),
+            child: Icon(method.icon, color: method.iconColor, size: 25),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(method.name, style: YerooTypography.cardTitle),
+                const SizedBox(height: 3),
+                Text(method.description, style: YerooTypography.cardSubtitle),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrderTotalCard extends StatelessWidget {
+  final double amount;
+
+  const _OrderTotalCard({required this.amount});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: YerooColors.lightSurfaceTint,
+        borderRadius: BorderRadius.circular(YerooRadius.lg),
+        border: Border.all(color: YerooColors.lightBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'ORDER TOTAL',
+            style: YerooTypography.caption.copyWith(
+              color: YerooColors.subtleOnLight,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${_formatEtb(amount)} ETB',
+            style: YerooTypography.sectionTitle.copyWith(fontSize: 28),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            'Taxes and service charges included',
+            style: YerooTypography.cardSubtitle.copyWith(fontSize: 11.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaymentActionButton extends StatelessWidget {
+  final String label;
+  final bool isLoading;
+  final VoidCallback? onPressed;
+
+  const _PaymentActionButton({
+    required this.label,
+    required this.isLoading,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return Container(
+        height: 54,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: YerooColors.vividYellow,
+          borderRadius: BorderRadius.circular(YerooRadius.pill),
+        ),
+        alignment: Alignment.center,
+        child: const SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.4,
+            color: YerooColors.richBlack,
+          ),
+        ),
+      );
+    }
+
+    return YerooPrimaryButton(
+      label: label,
+      onPressed: onPressed,
+      fullWidth: true,
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      fontSize: 15,
+    );
+  }
+}
+
+class _ResultRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _ResultRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: YerooTypography.cardSubtitle),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: YerooTypography.cardTitle.copyWith(fontSize: 13),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String? _validateEthiopianPhone(String? value) {
+  final digits = (value ?? '').trim();
+  if (!RegExp(r'^[79]\d{8}$').hasMatch(digits)) {
+    return 'Enter a valid 9-digit Ethiopian mobile number.';
+  }
+  return null;
+}
+
+String _formatEtb(double amount) => NumberFormat('#,##0.##').format(amount);
+
+String _paymentErrorMessage(Object error) => error is PaymentServiceException
+    ? error.message
+    : 'Could not submit the order. Please try again.';

@@ -208,9 +208,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 Center(
                   child: ClipOval(
                     child: Image.asset(
-                      'assets/images/app_icon.jpg',
-                      width: 100,
-                      height: 100,
+                      'assets/images/app_icon.png',
+                      width: 150,
+                      height: 150,
                       fit: BoxFit.cover,
                     ),
                   ),
@@ -218,7 +218,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 20),
 
                 const Text(
-                  'SIMBO DELIVERY',
+                  'YEROO DELIVERY',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,

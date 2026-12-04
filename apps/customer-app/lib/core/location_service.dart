@@ -2,12 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
-enum LocationTrackingStatus {
-  gpsActive,
-  permissionDenied,
-  serviceDisabled,
-  manualSelection,
-}
+enum LocationTrackingStatus { gpsActive, permissionDenied, serviceDisabled }
 
 class NekemteArea {
   final String name;
@@ -57,8 +52,39 @@ class CustomerLocation {
 }
 
 class LocationService {
-  Future<CustomerLocation> getCurrentLocation() async {
+  /// Reads the current location when permission has already been granted.
+  /// This method never opens the system permission prompt.
+  Future<CustomerLocation> getCurrentLocation() =>
+      _getCurrentLocation(requestPermission: false);
+
+  /// Requests permission and reads the location for the required startup flow
+  /// or an explicit location refresh.
+  Future<CustomerLocation> requestCurrentLocation() =>
+      _getCurrentLocation(requestPermission: true);
+
+  Future<bool> isPermissionPermanentlyDenied() async {
+    return await Geolocator.checkPermission() ==
+        LocationPermission.deniedForever;
+  }
+
+  Future<bool> openAppSettings() => Geolocator.openAppSettings();
+
+  Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
+
+  Future<CustomerLocation> _getCurrentLocation({
+    required bool requestPermission,
+  }) async {
     try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied && requestPermission) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return CustomerLocation.nekemteCenter;
+      }
+
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         return const CustomerLocation(
@@ -70,19 +96,10 @@ class LocationService {
         );
       }
 
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        return CustomerLocation.nekemteCenter;
-      }
-
       final position = await Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
       );
 
       final nearestArea = _nearestNekemteArea(
@@ -103,10 +120,24 @@ class LocationService {
   }
 
   static String _nearestNekemteArea(double lat, double lng) {
-    // If far outside Nekemte, default cleanly to Nekemte label; otherwise show closest area or Nekemte.
     final centerDist = distanceInKm(lat, lng, 9.0900, 36.5500);
     if (centerDist > 25) return 'Nekemte';
-    return 'Nekemte';
+
+    var nearestArea = nekemteAreas.first;
+    var nearestDistance = distanceInKm(
+      lat,
+      lng,
+      nearestArea.latitude,
+      nearestArea.longitude,
+    );
+    for (final area in nekemteAreas.skip(1)) {
+      final distance = distanceInKm(lat, lng, area.latitude, area.longitude);
+      if (distance < nearestDistance) {
+        nearestArea = area;
+        nearestDistance = distance;
+      }
+    }
+    return nearestArea.name;
   }
 
   static double distanceInKm(
@@ -121,7 +152,8 @@ class LocationService {
     final lat1 = _toRadians(fromLatitude);
     final lat2 = _toRadians(toLongitude);
 
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(lat1) *
             math.cos(lat2) *
             math.sin(dLon / 2) *
@@ -137,13 +169,15 @@ final locationServiceProvider = Provider<LocationService>((ref) {
   return LocationService();
 });
 
-/// Optional manual location override chosen by the user when GPS is denied or changed.
-final manualLocationProvider = StateProvider<CustomerLocation?>((ref) => null);
+/// Holds the latest result from the mandatory GPS location flow.
+final selectedCustomerLocationProvider = StateProvider<CustomerLocation?>(
+  (ref) => null,
+);
 
 final customerLocationProvider = FutureProvider<CustomerLocation>((ref) async {
-  final manual = ref.watch(manualLocationProvider);
-  if (manual != null) {
-    return manual;
+  final selectedLocation = ref.watch(selectedCustomerLocationProvider);
+  if (selectedLocation != null) {
+    return selectedLocation;
   }
   return ref.read(locationServiceProvider).getCurrentLocation();
 });

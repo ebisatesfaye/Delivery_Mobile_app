@@ -163,7 +163,9 @@ class YerooRestaurantCard extends StatelessWidget {
                       'Restaurant • $distanceLabel',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: YerooTypography.cardSubtitle.copyWith(fontSize: 11.5),
+                      style: YerooTypography.cardSubtitle.copyWith(
+                        fontSize: 11.5,
+                      ),
                     ),
                     const Spacer(),
                     Row(
@@ -310,7 +312,9 @@ class YerooServiceCard extends StatelessWidget {
                       '${service.providerName} • $distanceLabel',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: YerooTypography.cardSubtitle.copyWith(fontSize: 11.5),
+                      style: YerooTypography.cardSubtitle.copyWith(
+                        fontSize: 11.5,
+                      ),
                     ),
                     const Spacer(),
                     Row(
@@ -326,7 +330,9 @@ class YerooServiceCard extends StatelessWidget {
                             service.estimatedTime,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: YerooTypography.caption.copyWith(fontSize: 11),
+                            style: YerooTypography.caption.copyWith(
+                              fontSize: 11,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -352,17 +358,38 @@ class YerooServiceCard extends StatelessWidget {
   }
 }
 
-/// Modal sheet for manual Nekemte area selection or retrying GPS tracking.
+/// Refreshes and displays the device location used for delivery.
 Future<void> showLocationPickerSheet(
   BuildContext context,
   WidgetRef ref,
-  CustomerLocation? current,
-) {
-  return showModalBottomSheet<void>(
+) async {
+  final locationService = ref.read(locationServiceProvider);
+  final location = await locationService.requestCurrentLocation();
+  if (!context.mounted) return;
+  final hasLocation =
+      location.trackingStatus == LocationTrackingStatus.gpsActive &&
+      !location.isFallback;
+
+  if (!hasLocation) {
+    await _showLocationPermissionExplanation(
+      context,
+      location,
+      locationService,
+    );
+    if (context.mounted) {
+      ref.read(selectedCustomerLocationProvider.notifier).state = location;
+    }
+    return;
+  }
+  ref.read(selectedCustomerLocationProvider.notifier).state = location;
+
+  await showModalBottomSheet<void>(
     context: context,
     backgroundColor: YerooColors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(YerooRadius.xxl)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(YerooRadius.xxl),
+      ),
     ),
     builder: (ctx) {
       return SafeArea(
@@ -384,37 +411,22 @@ Future<void> showLocationPickerSheet(
               ),
               const SizedBox(height: 16),
               Text(
-                'Delivery Location (Nekemte)',
+                'Current Delivery Location',
                 style: YerooTypography.sectionTitle,
               ),
               const SizedBox(height: 4),
               Text(
-                current?.trackingStatus == LocationTrackingStatus.gpsActive
-                    ? 'GPS is tracking your live location, or choose an area manually.'
-                    : 'Location permission is unavailable. Select your delivery neighborhood manually or retry GPS.',
+                'Couriers will use this device location to find you.',
                 style: YerooTypography.cardSubtitle,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               YerooSurfaceCard(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                onTap: () {
-                  ref.read(manualLocationProvider.notifier).state = null;
-                  ref.invalidate(customerLocationProvider);
-                  Navigator.pop(ctx);
-                },
+                padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: YerooColors.vividYellow,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.my_location_rounded,
-                        color: YerooColors.richBlack,
-                        size: 18,
-                      ),
+                    const Icon(
+                      Icons.my_location_rounded,
+                      color: YerooColors.richBlack,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -422,67 +434,74 @@ Future<void> showLocationPickerSheet(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Use Live GPS Location',
-                            style: YerooTypography.cardTitle.copyWith(fontSize: 14),
+                            location.areaName,
+                            style: YerooTypography.cardTitle,
                           ),
                           Text(
-                            'Automatically track my current coordinates',
-                            style: YerooTypography.caption,
+                            '${location.latitude.toStringAsFixed(6)}, ${location.longitude.toStringAsFixed(6)}',
+                            style: YerooTypography.cardSubtitle,
                           ),
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.refresh_rounded,
-                      color: YerooColors.richBlack,
-                      size: 20,
-                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: nekemteAreas.map((area) {
-                  final selected = current?.areaName == area.name &&
-                      current?.trackingStatus ==
-                          LocationTrackingStatus.manualSelection;
-                  return ChoiceChip(
-                    label: Text(area.name),
-                    selected: selected,
-                    backgroundColor: YerooColors.lightSurfaceTint,
-                    selectedColor: YerooColors.vividYellow,
-                    labelStyle: YerooTypography.caption.copyWith(
-                      color: YerooColors.richBlack,
-                      fontWeight:
-                          selected ? FontWeight.w800 : FontWeight.w600,
-                      fontSize: 12.5,
-                    ),
-                    side: BorderSide(
-                      color: selected
-                          ? YerooColors.vividYellow
-                          : YerooColors.lightBorder,
-                    ),
-                    onSelected: (_) {
-                      ref.read(manualLocationProvider.notifier).state =
-                          CustomerLocation(
-                        latitude: area.latitude,
-                        longitude: area.longitude,
-                        isFallback: true,
-                        areaName: area.name,
-                        trackingStatus: LocationTrackingStatus.manualSelection,
-                      );
-                      Navigator.pop(ctx);
-                    },
-                  );
-                }).toList(),
               ),
             ],
           ),
         ),
       );
     },
+  );
+}
+
+Future<void> _showLocationPermissionExplanation(
+  BuildContext context,
+  CustomerLocation location,
+  LocationService locationService,
+) async {
+  final permanentlyDenied =
+      location.trackingStatus == LocationTrackingStatus.permissionDenied &&
+      await locationService.isPermissionPermanentlyDenied();
+  if (!context.mounted) return;
+
+  final title =
+      location.trackingStatus == LocationTrackingStatus.serviceDisabled
+      ? 'Turn on device location'
+      : 'Location is required';
+  final message =
+      location.trackingStatus == LocationTrackingStatus.serviceDisabled
+      ? 'Delivery couriers use your device location to find you. Turn on device location to use Yeroo Delivery.'
+      : 'Delivery couriers use your device location to find you. Allow location access to use Yeroo Delivery.';
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        if (location.trackingStatus == LocationTrackingStatus.serviceDisabled)
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await locationService.openLocationSettings();
+            },
+            child: const Text('Open location settings'),
+          ),
+        if (permanentlyDenied)
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await locationService.openAppSettings();
+            },
+            child: const Text('Open app settings'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
   );
 }
 
@@ -497,7 +516,9 @@ Future<void> showAllRestaurantsSheet(
     isScrollControlled: true,
     backgroundColor: YerooColors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(YerooRadius.xxl)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(YerooRadius.xxl),
+      ),
     ),
     builder: (ctx) {
       return DraggableScrollableSheet(
@@ -612,10 +633,11 @@ Future<void> showAllRestaurantsSheet(
                                           const SizedBox(width: 2),
                                           Text(
                                             r.rating.toStringAsFixed(1),
-                                            style: YerooTypography.caption.copyWith(
-                                              color: YerooColors.richBlack,
-                                              fontWeight: FontWeight.w800,
-                                            ),
+                                            style: YerooTypography.caption
+                                                .copyWith(
+                                                  color: YerooColors.richBlack,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
                                           ),
                                         ],
                                       ),
@@ -643,7 +665,8 @@ Future<void> showAllRestaurantsSheet(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => RestaurantDetailsScreen(
-                                      restaurantId: r.id),
+                                    restaurantId: r.id,
+                                  ),
                                 ),
                               );
                             },
@@ -674,7 +697,9 @@ Future<void> showServiceRequestSheet(
     isScrollControlled: true,
     backgroundColor: YerooColors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(YerooRadius.xxl)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(YerooRadius.xxl),
+      ),
     ),
     builder: (ctx) => _ServiceRequestForm(
       category: category,
@@ -687,10 +712,7 @@ class _ServiceRequestForm extends ConsumerStatefulWidget {
   final ServiceCategory category;
   final DeliveryServiceModel? preselectedService;
 
-  const _ServiceRequestForm({
-    required this.category,
-    this.preselectedService,
-  });
+  const _ServiceRequestForm({required this.category, this.preselectedService});
 
   @override
   ConsumerState<_ServiceRequestForm> createState() =>
@@ -701,18 +723,15 @@ class _ServiceRequestFormState extends ConsumerState<_ServiceRequestForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   final _detailsController = TextEditingController();
-  late final TextEditingController _pickupController;
-  final _dropoffController = TextEditingController();
   bool _submitting = false;
 
   @override
   void initState() {
     super.initState();
     _titleController = TextEditingController(
-      text: widget.preselectedService?.name ?? '${widget.category.label} Delivery',
-    );
-    _pickupController = TextEditingController(
-      text: widget.preselectedService?.landmark ?? '',
+      text:
+          widget.preselectedService?.name ??
+          '${widget.category.label} Delivery',
     );
   }
 
@@ -720,25 +739,33 @@ class _ServiceRequestFormState extends ConsumerState<_ServiceRequestForm> {
   void dispose() {
     _titleController.dispose();
     _detailsController.dispose();
-    _pickupController.dispose();
-    _dropoffController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _submitting = true);
 
-    final location = ref.read(customerLocationProvider).valueOrNull ??
+    final location =
+        ref.read(customerLocationProvider).valueOrNull ??
         CustomerLocation.nekemteCenter;
+    if (location.trackingStatus != LocationTrackingStatus.gpsActive ||
+        location.isFallback) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enable device location to submit a courier request.'),
+        ),
+      );
+      return;
+    }
+    setState(() => _submitting = true);
 
     try {
       final response = await ApiClient().post('/api/services/requests', {
         'category': widget.category.apiValue,
         'title': _titleController.text.trim(),
         'details': _detailsController.text.trim(),
-        'pickupPoint': _pickupController.text.trim(),
-        'dropoffPoint': _dropoffController.text.trim(),
+        'pickupPoint': 'Customer GPS location',
+        'dropoffPoint': 'Courier to confirm with customer',
         'neighborhood': location.areaName,
         'latitude': location.latitude,
         'longitude': location.longitude,
@@ -828,16 +855,9 @@ class _ServiceRequestFormState extends ConsumerState<_ServiceRequestForm> {
                 maxLines: 2,
               ),
               const SizedBox(height: 10),
-              _lightField(
-                controller: _pickupController,
-                label: 'Pickup Location / Landmark',
-                hint: 'e.g. Bake Jama Main Square',
-              ),
-              const SizedBox(height: 10),
-              _lightField(
-                controller: _dropoffController,
-                label: 'Drop-off Location / Landmark',
-                hint: 'e.g. Near Wollega University gate',
+              Text(
+                'Your current GPS location will be shared with the courier. The courier will contact you to confirm the drop-off point.',
+                style: YerooTypography.cardSubtitle,
               ),
               const SizedBox(height: 16),
               _submitting

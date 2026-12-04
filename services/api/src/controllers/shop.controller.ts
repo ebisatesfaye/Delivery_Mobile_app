@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { Prisma, ShopVendor } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 
@@ -221,6 +222,7 @@ export async function getShopProducts(req: Request, res: Response) {
 export async function createShopVendor(req: AuthenticatedRequest, res: Response) {
   try {
     const {
+      ownerUserId: requestedOwnerUserId,
       name,
       description,
       neighborhood,
@@ -239,8 +241,30 @@ export async function createShopVendor(req: AuthenticatedRequest, res: Response)
       });
     }
 
+    const ownerUserId = req.user?.role === 'OWNER'
+      ? req.user.id
+      : requestedOwnerUserId ? String(requestedOwnerUserId).trim() : null;
+
+    if (ownerUserId) {
+      const owner = await prisma.user.findFirst({
+        where: { id: ownerUserId, role: 'OWNER' },
+        select: { id: true },
+      });
+      if (!owner) {
+        return res.status(400).json({ error: 'A valid vendor owner account is required' });
+      }
+      const linkedVendor = await prisma.shopVendor.findUnique({
+        where: { ownerUserId },
+        select: { id: true },
+      });
+      if (linkedVendor) {
+        return res.status(409).json({ error: 'This owner account already has a linked store' });
+      }
+    }
+
     const vendor = await prisma.shopVendor.create({
       data: {
+        ownerUserId,
         name: String(name).trim(),
         description: String(description).trim(),
         neighborhood: String(neighborhood).trim(),
@@ -289,6 +313,9 @@ export async function createShopProduct(req: AuthenticatedRequest, res: Response
     if (!vendor) {
       return res.status(404).json({ error: 'Shop vendor not found' });
     }
+    if (req.user?.role === 'OWNER' && vendor.ownerUserId !== req.user.id) {
+      return res.status(403).json({ error: 'You cannot manage another store' });
+    }
 
     const product = await prisma.shopProduct.create({
       data: {
@@ -324,9 +351,15 @@ export async function createShopProduct(req: AuthenticatedRequest, res: Response
 export async function updateShopProduct(req: AuthenticatedRequest, res: Response) {
   try {
     const { id } = req.params;
-    const existing = await prisma.shopProduct.findUnique({ where: { id } });
+    const existing = await prisma.shopProduct.findUnique({
+      where: { id },
+      include: { vendor: { select: { ownerUserId: true } } },
+    });
     if (!existing) {
       return res.status(404).json({ error: 'Product not found' });
+    }
+    if (req.user?.role === 'OWNER' && existing.vendor.ownerUserId !== req.user.id) {
+      return res.status(403).json({ error: 'You cannot manage another store' });
     }
 
     const { name, description, brand, category, price, imageUrl, inStock, active, isPopular } = req.body;
@@ -354,14 +387,110 @@ export async function updateShopProduct(req: AuthenticatedRequest, res: Response
 export async function deleteShopProduct(req: AuthenticatedRequest, res: Response) {
   try {
     const { id } = req.params;
-    const existing = await prisma.shopProduct.findUnique({ where: { id } });
+    const existing = await prisma.shopProduct.findUnique({
+      where: { id },
+      include: { vendor: { select: { ownerUserId: true } } },
+    });
     if (!existing) {
       return res.status(404).json({ error: 'Product not found' });
+    }
+    if (req.user?.role === 'OWNER' && existing.vendor.ownerUserId !== req.user.id) {
+      return res.status(403).json({ error: 'You cannot manage another store' });
     }
 
     await prisma.shopProduct.delete({ where: { id } });
     return res.status(200).json({ message: 'Product deleted successfully' });
   } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function linkShopVendorOwner(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const rawOwnerUserId = req.body?.ownerUserId;
+    const ownerUserId = rawOwnerUserId ? String(rawOwnerUserId).trim() : null;
+
+    if (ownerUserId) {
+      const owner = await prisma.user.findFirst({
+        where: { id: ownerUserId, role: 'OWNER' },
+        select: { id: true },
+      });
+      if (!owner) {
+        return res.status(400).json({ error: 'A valid vendor owner account is required' });
+      }
+      const linkedVendor = await prisma.shopVendor.findUnique({
+        where: { ownerUserId },
+        select: { id: true },
+      });
+      if (linkedVendor && linkedVendor.id !== id) {
+        return res.status(409).json({ error: 'This owner account already has a linked store' });
+      }
+    }
+
+    const vendor = await prisma.shopVendor.update({
+      where: { id },
+      data: { ownerUserId },
+      select: { id: true, name: true, ownerUserId: true },
+    });
+    return res.status(200).json(vendor);
+  } catch (error: any) {
+    if (error?.code === 'P2025') {
+      return res.status(404).json({ error: 'Shop vendor not found' });
+    }
+    return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function createShopVendorOwnerAccount(req: AuthenticatedRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const { name, email, phone, password } = req.body || {};
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+
+    if (
+      typeof name !== 'string' || !name.trim() || !normalizedEmail ||
+      typeof phone !== 'string' || !phone.trim() || !password
+    ) {
+      return res.status(400).json({ error: 'Name, email, phone, and password are required' });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
+
+    const hashedPassword = await bcrypt.hash(String(password), 10);
+    const result = await prisma.$transaction(async (tx) => {
+      const vendor = await tx.shopVendor.findUnique({
+        where: { id },
+        select: { id: true, name: true, ownerUserId: true },
+      });
+      if (!vendor) return { error: 'Shop vendor not found', status: 404 as const };
+      if (vendor.ownerUserId) return { error: 'This store already has an owner account', status: 409 as const };
+
+      const user = await tx.user.create({
+        data: {
+          name: String(name).trim(),
+          email: normalizedEmail,
+          phone: String(phone).trim(),
+          password: hashedPassword,
+          role: 'OWNER',
+        },
+        select: { id: true, name: true, email: true, phone: true, role: true },
+      });
+      const linkedVendor = await tx.shopVendor.update({
+        where: { id },
+        data: { ownerUserId: user.id },
+        select: { id: true, name: true, ownerUserId: true },
+      });
+      return { vendor: linkedVendor, owner: user };
+    });
+
+    if ('error' in result) return res.status(result.status ?? 409).json({ error: result.error });
+    return res.status(201).json(result);
+  } catch (error: any) {
+    if (error?.code === 'P2002') {
+      return res.status(409).json({ error: 'An account with this email is already registered' });
+    }
     return res.status(500).json({ error: error.message || 'Server error' });
   }
 }

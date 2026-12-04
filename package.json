@@ -17,6 +17,8 @@
     "api:build": "npm run build --workspace=services/api",
     "api:start": "npm run start --workspace=services/api",
     "api:start:prod": "npm run start:prod --workspace=services/api",
+    "vendor:dev": "npm run dev --prefix apps/client",
+    "vendor:build": "npm run build --prefix apps/client",
     "api:migrate:deploy": "npm run prisma:migrate:deploy --workspace=services/api",
     "api:seed": "npm run prisma:seed --workspace=services/api",
     "shared:build": "npm run build --workspace=packages/shared-types",

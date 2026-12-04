@@ -160,7 +160,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                       ],
                     ),
                   ),
-                  // User Landmark Pin
+                  // Customer GPS Pin
                   Positioned(
                     right: 50,
                     bottom: 40,
@@ -253,7 +253,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   _buildTrackStep(
                     3,
                     'Out for Delivery',
-                    'Courier is on the way to landmark',
+                    'Courier is on the way to your GPS location',
                     activeStep,
                   ),
                   _buildTrackStep(
@@ -265,14 +265,14 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
 
                   const Divider(height: 40),
 
-                  // Delivery Address
+                  // GPS delivery location
                   const Text(
-                    'Delivery Landmark Address',
+                    'GPS Delivery Location',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${_order!.neighborhood} - ${_order!.landmark}',
+                    'Area: ${_order!.neighborhood}\n${_order!.latitude.toStringAsFixed(6)}, ${_order!.longitude.toStringAsFixed(6)}',
                     style: const TextStyle(color: SimboTheme.textMuted),
                   ),
 

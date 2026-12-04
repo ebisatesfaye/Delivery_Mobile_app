@@ -15,6 +15,7 @@ import * as bannerController from './controllers/banner.controller';
 import * as serviceController from './controllers/service.controller';
 import * as shopController from './controllers/shop.controller';
 import * as notificationController from './controllers/notification.controller';
+import * as vendorController from './controllers/vendor.controller';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -45,6 +46,7 @@ connectRedis()
 app.post('/api/auth/request-otp', authController.requestOtp);
 app.post('/api/auth/verify-otp', authController.verifyOtp);
 app.post('/api/auth/register', authController.register);
+app.post('/api/auth/vendor/register', authController.registerVendor);
 app.post('/api/auth/login', authController.login);
 app.get('/api/auth/me', authenticateToken as any, authController.getMe);
 app.post('/api/auth/update-name', authenticateToken as any, authController.updateName);
@@ -76,9 +78,18 @@ app.get('/api/shop/vendors/:id', shopController.getShopVendorById);
 app.get('/api/shop/categories', shopController.getShopCategories);
 app.get('/api/shop/products', shopController.getShopProducts);
 app.post('/api/admin/shop/vendors', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.createShopVendor);
+app.patch('/api/admin/shop/vendors/:id/owner', authenticateToken as any, requireRole('ADMIN') as any, shopController.linkShopVendorOwner);
+app.post('/api/admin/shop/vendors/:id/owner-account', authenticateToken as any, requireRole('ADMIN') as any, shopController.createShopVendorOwnerAccount);
 app.post('/api/admin/shop/products', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.createShopProduct);
 app.patch('/api/admin/shop/products/:id', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.updateShopProduct);
 app.delete('/api/admin/shop/products/:id', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.deleteShopProduct);
+
+// Vendor Portal. All records are scoped to the authenticated owner's linked store.
+app.get('/api/vendor/dashboard', authenticateToken as any, vendorController.getDashboard);
+app.get('/api/vendor/products', authenticateToken as any, vendorController.getProducts);
+app.post('/api/vendor/products', authenticateToken as any, vendorController.createProduct);
+app.get('/api/vendor/orders', authenticateToken as any, vendorController.getOrders);
+app.get('/api/vendor/orders/:id', authenticateToken as any, vendorController.getOrderById);
 
 // Addresses
 app.get('/api/addresses', authenticateToken as any, addressController.getAddresses);
@@ -90,7 +101,7 @@ app.post('/api/orders', authenticateToken as any, orderController.createOrder);
 app.get('/api/orders', authenticateToken as any, orderController.getOrders);
 app.get('/api/orders/:id', authenticateToken as any, orderController.getOrderById);
 // Simulated admin endpoint to change order status for real-time tracking demonstrations
-app.patch('/api/orders/:id/status', orderController.updateOrderStatus);
+app.patch('/api/orders/:id/status', authenticateToken as any, requireRole('ADMIN') as any, orderController.updateOrderStatus);
 
 // Payment Gateways
 app.get('/api/payments/mock-checkout', paymentController.renderMockCheckout);
