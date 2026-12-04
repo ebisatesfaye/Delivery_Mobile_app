@@ -4,8 +4,8 @@ import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 
 interface GeoPoint {
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 export const FALLBACK_SERVICES = [
@@ -235,133 +235,88 @@ export async function unifiedSearch(req: Request, res: Response) {
     const lat = req.query.lat !== undefined ? Number(req.query.lat) : NaN;
     const lng = req.query.lng !== undefined ? Number(req.query.lng) : NaN;
 
-    if (!q) {
-      return res.status(200).json({ restaurants: [], menuItems: [], services: [] });
-    }
+    if (!q) return res.status(200).json({ restaurants: [], menuItems: [], services: [], shopProducts: [] });
 
-    const [restaurantsRaw, menuItems, servicesRaw, shopProducts] = await Promise.all([
-      prisma.restaurant.findMany({
+    const productMatch = {
+      active: true,
+      inStock: true,
+      OR: [
+        { name: { contains: q, mode: 'insensitive' as const } },
+        { description: { contains: q, mode: 'insensitive' as const } },
+        { brand: { contains: q, mode: 'insensitive' as const } },
+        { category: { contains: q, mode: 'insensitive' as const } },
+      ],
+    };
+    const [restaurantsRaw, allProducts, servicesRaw] = await Promise.all([
+      prisma.vendor.findMany({
         where: {
           active: true,
+          businessType: 'RESTAURANT',
           OR: [
-            { name: { contains: q, mode: 'insensitive' } },
+            { user: { name: { contains: q, mode: 'insensitive' } } },
             { description: { contains: q, mode: 'insensitive' } },
             { neighborhood: { contains: q, mode: 'insensitive' } },
-            {
-              menuItems: {
-                some: {
-                  active: true,
-                  OR: [
-                    { name: { contains: q, mode: 'insensitive' } },
-                    { description: { contains: q, mode: 'insensitive' } },
-                    { category: { contains: q, mode: 'insensitive' } },
-                  ],
-                },
-              },
-            },
+            { products: { some: productMatch } },
           ],
         },
+        include: { user: { select: { name: true } } },
         orderBy: { rating: 'desc' },
       }),
-      prisma.menuItem.findMany({
+      prisma.product.findMany({
+        where: { ...productMatch, vendor: { active: true } },
+        include: { vendor: { include: { user: { select: { name: true } } } } },
+        take: 40,
+      }),
+      prisma.deliveryService.findMany({
         where: {
           active: true,
-          restaurant: { active: true },
           OR: [
             { name: { contains: q, mode: 'insensitive' } },
             { description: { contains: q, mode: 'insensitive' } },
+            { providerName: { contains: q, mode: 'insensitive' } },
             { category: { contains: q, mode: 'insensitive' } },
           ],
         },
-        include: {
-          restaurant: {
-            select: {
-              id: true,
-              name: true,
-              neighborhood: true,
-              deliveryTimeRange: true,
-              latitude: true,
-              longitude: true,
-            },
-          },
-        },
-        take: 20,
+        orderBy: { rating: 'desc' },
+      }).catch((err: any) => {
+        if (isMissingTableError(err)) {
+          const lower = q.toLowerCase();
+          return FALLBACK_SERVICES.filter((service) => service.name.toLowerCase().includes(lower) || service.description.toLowerCase().includes(lower) || service.providerName.toLowerCase().includes(lower) || service.category.toLowerCase().includes(lower));
+        }
+        throw err;
       }),
-      prisma.deliveryService
-        .findMany({
-          where: {
-            active: true,
-            OR: [
-              { name: { contains: q, mode: 'insensitive' } },
-              { description: { contains: q, mode: 'insensitive' } },
-              { providerName: { contains: q, mode: 'insensitive' } },
-              { category: { contains: q, mode: 'insensitive' } },
-            ],
-          },
-          orderBy: { rating: 'desc' },
-        })
-        .catch((err: any) => {
-          if (isMissingTableError(err)) {
-            const lower = q.toLowerCase();
-            return FALLBACK_SERVICES.filter(
-              (s: (typeof FALLBACK_SERVICES)[number]) =>
-                s.name.toLowerCase().includes(lower) ||
-                s.description.toLowerCase().includes(lower) ||
-                s.providerName.toLowerCase().includes(lower) ||
-                s.category.toLowerCase().includes(lower),
-            );
-          }
-          throw err;
-        }),
-      prisma.shopProduct
-        .findMany({
-          where: {
-            active: true,
-            inStock: true,
-            vendor: { active: true },
-            OR: [
-              { name: { contains: q, mode: 'insensitive' } },
-              { description: { contains: q, mode: 'insensitive' } },
-              { brand: { contains: q, mode: 'insensitive' } },
-              { category: { contains: q, mode: 'insensitive' } },
-              { vendor: { name: { contains: q, mode: 'insensitive' } } },
-            ],
-          },
-          include: {
-            vendor: {
-              select: {
-                id: true,
-                name: true,
-                neighborhood: true,
-                deliveryTimeRange: true,
-                deliveryFee: true,
-              },
-            },
-          },
-          take: 20,
-        })
-        .catch((err: any) => {
-          if (isMissingTableError(err) || err?.code === 'P2022') {
-            return [];
-          }
-          throw err;
-        }),
     ]);
 
-    let restaurants = restaurantsRaw;
+    const restaurantNameById = new Map(restaurantsRaw.map((vendor) => [vendor.id, vendor.user.name]));
+    const menuItems = allProducts
+      .filter((product) => product.vendor.businessType === 'RESTAURANT')
+      .slice(0, 20)
+      .map((product) => ({
+        ...product,
+        restaurantId: product.vendorId,
+        restaurant: {
+          id: product.vendor.id,
+          name: product.vendor.user.name,
+          neighborhood: product.vendor.neighborhood,
+          deliveryTimeRange: product.vendor.deliveryTimeRange,
+          latitude: product.vendor.latitude,
+          longitude: product.vendor.longitude,
+        },
+      }));
+    const shopProducts = allProducts
+      .filter((product) => product.vendor.businessType !== 'RESTAURANT')
+      .slice(0, 20)
+      .map((product) => ({
+        ...product,
+        vendor: { ...product.vendor, name: product.vendor.user.name },
+      }));
+    let restaurants = restaurantsRaw.map((vendor) => ({ ...vendor, name: restaurantNameById.get(vendor.id) || 'Vendor' }));
     let services = servicesRaw;
 
     if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-      restaurants = [...restaurantsRaw].sort(
-        (a: GeoPoint, b: GeoPoint) =>
-          haversineKm(lat, lng, a.latitude, a.longitude) -
-          haversineKm(lat, lng, b.latitude, b.longitude),
-      );
-      services = [...servicesRaw].sort(
-        (a: GeoPoint, b: GeoPoint) =>
-          haversineKm(lat, lng, a.latitude, a.longitude) -
-          haversineKm(lat, lng, b.latitude, b.longitude),
-      );
+      const distance = (point: GeoPoint) => point.latitude === null || point.longitude === null ? Number.POSITIVE_INFINITY : haversineKm(lat, lng, point.latitude, point.longitude);
+      restaurants = restaurants.sort((a: GeoPoint, b: GeoPoint) => distance(a) - distance(b));
+      services = [...servicesRaw].sort((a: GeoPoint, b: GeoPoint) => distance(a) - distance(b));
     }
 
     return res.status(200).json({ restaurants, menuItems, services, shopProducts });

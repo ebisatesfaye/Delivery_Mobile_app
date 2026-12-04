@@ -15,8 +15,7 @@ export async function renderMockCheckout(req: Request, res: Response) {
       where: { id: orderId as string },
       include: {
         customer: true,
-        restaurant: true,
-        vendor: true,
+        vendor: { include: { user: true } },
       }
     });
 
@@ -144,7 +143,7 @@ export async function renderMockCheckout(req: Request, res: Response) {
           <div class="details">
             <div class="row">
               <span class="label">Merchant:</span>
-              <span class="value">Yeroo Delivery - ${order.restaurant?.name || order.vendor?.name || 'Partner'}</span>
+              <span class="value">Yeroo Delivery - ${order.vendor?.user?.name || 'Partner'}</span>
             </div>
             <div class="row">
               <span class="label">Customer:</span>
@@ -193,22 +192,15 @@ export async function processMockCallback(req: Request, res: Response) {
         status: isSuccess ? 'CONFIRMED' : 'CANCELLED'
       },
       include: {
-        restaurant: {
-          select: {
-            name: true
-          }
-        },
         vendor: {
-          select: {
-            name: true
-          }
+          include: { user: { select: { name: true } } },
         }
       }
     });
 
     const formattedOrder = {
       ...order,
-      restaurantName: order.restaurant?.name || order.vendor?.name || 'Yeroo Partner'
+      restaurantName: order.vendor?.user?.name || 'Yeroo Partner'
     };
 
     // Broadcast status change

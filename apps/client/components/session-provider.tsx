@@ -19,7 +19,16 @@ type SessionContextValue = {
   loading: boolean;
   accessError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
+  registerVendor: (input: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+    confirmPassword: string;
+    licenseFile: { name: string; mimeType: string; base64: string };
+  }) => Promise<void>;
   signOut: () => void;
+  updateUser: (user: PortalUser) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -40,7 +49,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setToken(storedToken);
     apiRequest<PortalUser>('/api/auth/me', storedToken)
       .then((currentUser) => {
-        if (currentUser.role !== 'OWNER') {
+        if (currentUser.role !== 'VENDOR') {
           setAccessError('This account does not have vendor portal access.');
           window.localStorage.removeItem('simbo_vendor_token');
           setToken(null);
@@ -62,12 +71,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       null,
       { method: 'POST', body: JSON.stringify({ email, password }) },
     );
-    if (result.user.role !== 'OWNER') {
+    if (result.user.role !== 'VENDOR') {
       throw new Error('This account does not have vendor portal access.');
     }
     window.localStorage.setItem('simbo_vendor_token', result.token);
     setToken(result.token);
     setUser(result.user);
+  }, []);
+
+  const registerVendor = useCallback(async (input: {
+    name: string;
+    email: string;
+    phone: string;
+    password: string;
+    confirmPassword: string;
+    licenseFile: { name: string; mimeType: string; base64: string };
+  }) => {
+    const result = await apiRequest<{ token: string; user: PortalUser }>('/api/auth/vendor/register', null, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    if (result.user.role !== 'VENDOR') throw new Error('Vendor registration could not be completed.');
+    window.localStorage.setItem('simbo_vendor_token', result.token);
+    setToken(result.token);
+    setUser(result.user);
+    setAccessError(null);
   }, []);
 
   const signOut = useCallback(() => {
@@ -77,9 +105,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setAccessError(null);
   }, []);
 
+  const updateUser = useCallback((nextUser: PortalUser) => setUser(nextUser), []);
+
   const value = useMemo(
-    () => ({ token, user, loading, accessError, signIn, signOut }),
-    [token, user, loading, accessError, signIn, signOut],
+    () => ({ token, user, loading, accessError, signIn, registerVendor, signOut, updateUser }),
+    [token, user, loading, accessError, signIn, registerVendor, signOut, updateUser],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

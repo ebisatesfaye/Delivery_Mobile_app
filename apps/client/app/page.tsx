@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowRight, CalendarDays, ChartNoAxesCombined, FileText, Package, PackagePlus, ShoppingBag } from 'lucide-react';
+import { ArrowDown, ArrowRight, CalendarDays, ChartNoAxesCombined, FileText, MapPin, Package, PackagePlus, ShoppingBag } from 'lucide-react';
 import { PortalShell } from '@/components/portal-shell';
 import { useSession } from '@/components/session-provider';
 import { ApiError, apiRequest, formatETB, orderReference } from '@/lib/api';
@@ -13,7 +13,6 @@ export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [unlinked, setUnlinked] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -21,11 +20,7 @@ export default function DashboardPage() {
       .then(setData)
       .catch((cause: unknown) => {
         const apiError = cause as ApiError;
-        if (apiError.status === 404 && apiError.message.includes('No store is linked')) {
-          setUnlinked(true);
-        } else {
-          setError(apiError.message || 'Unable to load dashboard data.');
-        }
+        setError(apiError.message || 'Unable to load dashboard data.');
       })
       .finally(() => setLoading(false));
   }, [token]);
@@ -40,10 +35,9 @@ export default function DashboardPage() {
       <div className="dashboard-header-spacer" />
     </header>
 
-    {unlinked ? <div className="error-panel setup-panel"><strong>No store is linked to this account</strong>Ask a Simbo administrator to connect your vendor account to its store. Your dashboard will show store data once it is linked.</div> : null}
     {error ? <div className="error-panel"><strong>Dashboard unavailable</strong>{error}</div> : null}
 
-    {!unlinked && !error && loading ? <>
+    {!error && loading ? <>
       <div className="stats-grid" aria-label="Loading dashboard">
         {Array.from({ length: 4 }, (_, index) => <div className="stat-card stat-loading" key={index}><span className="loading-pulse" /></div>)}
       </div>
@@ -51,6 +45,7 @@ export default function DashboardPage() {
     </> : null}
 
     {!loading && data ? <>
+      {(data.vendor.latitude === null || data.vendor.longitude === null) ? <div className="location-recommendation dashboard-location-recommendation"><MapPin size={20} /><div><strong>Add your location to appear in nearby vendor search</strong><span>Set a map pin in your organization profile so customers can find you by distance.</span></div><Link href="/store-profile">Set location <ArrowRight size={17} /></Link></div> : null}
       <section className="stats-grid" aria-label="Store statistics">
         <StatCard icon={<Package size={35} />} label="Total Products" value={data.stats.totalProducts.toLocaleString('en-ET')} />
         <StatCard icon={<ShoppingBag size={34} />} label="Total Orders" value={data.stats.totalOrders.toLocaleString('en-ET')} />
@@ -81,7 +76,7 @@ export default function DashboardPage() {
           <PackagePlus className="manage-mark" size={51} strokeWidth={2.3} />
           <div><h2>Manage your products</h2><p>Add products and make them available to customers.</p></div>
         </div>
-        <Link href="/products/new" className="add-product-button"><span className="down-icon"><ArrowDown size={28} /></span><span>+ Add New Product</span></Link>
+        <Link href="/products/new" className="add-product-button"><span>+ Add New Product</span></Link>
       </section>
     </> : null}
   </PortalShell>;

@@ -1,6 +1,7 @@
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 generator client {
@@ -13,14 +14,14 @@ model User {
   email           String           @unique
   phone           String
   password        String
-  role            String           @default("CUSTOMER") // CUSTOMER, OWNER, DRIVER, ADMIN
+  role            String           @default("CUSTOMER") // CUSTOMER, VENDOR, DRIVER, ADMIN
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   addresses       Address[]
   orders          Order[]
   serviceRequests ServiceRequest[]
   deviceTokens    DeviceToken[]
-  shopVendor      ShopVendor?
+  vendor          Vendor?
 }
 
 model DeviceToken {
@@ -50,70 +51,12 @@ model Address {
   createdAt    DateTime @default(now())
 }
 
-model Restaurant {
-  id                String     @id @default(uuid())
-  name              String
-  description       String
-  neighborhood      String
-  landmark          String
-  latitude          Float
-  longitude         Float
-  coverImage        String
-  logoUrl           String?
-  active            Boolean    @default(true)
-  rating            Float      @default(4.5)
-  reviewCount       Int        @default(120)
-  deliveryTimeRange String     @default("25-35 min")
-  deliveryFee       Float      @default(50.0)
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
-  menuItems         MenuItem[]
-  orders            Order[]
-}
-
-model MenuItem {
-  id           String          @id @default(uuid())
-  restaurantId String
-  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  name         String
-  description  String
-  price        Float
-  imageUrl     String
-  category     String
-  isSpecial    Boolean         @default(false)
-  active       Boolean         @default(true)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  variants     MenuVariant[]
-  addons       MenuItemAddon[]
-  orderItems   OrderItem[]
-}
-
-model MenuVariant {
-  id              String   @id @default(uuid())
-  menuItemId      String
-  menuItem        MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
-  name            String
-  additionalPrice Float
-}
-
-model MenuItemAddon {
-  id         String   @id @default(uuid())
-  menuItemId String
-  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
-  name       String
-  price      Float
-}
-
 model Order {
   id            String      @id @default(uuid())
   customerId    String
   customer      User        @relation(fields: [customerId], references: [id])
-  restaurantId  String?
-  restaurant    Restaurant? @relation(fields: [restaurantId], references: [id])
-  vendorId      String?
-  vendor        ShopVendor? @relation(fields: [vendorId], references: [id])
-  sourceType    String      @default("RESTAURANT") // RESTAURANT, SHOP
+  vendorId      String
+  vendor        Vendor      @relation(fields: [vendorId], references: [id])
   status        String      @default("PENDING") // PENDING, CONFIRMED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED
   total         Float
   deliveryFee   Float
@@ -126,16 +69,17 @@ model Order {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   items         OrderItem[]
+
+  @@index([vendorId, createdAt])
+  @@index([customerId, createdAt])
 }
 
 model OrderItem {
   id          String       @id @default(uuid())
   orderId     String
   order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  menuItemId  String?
-  menuItem    MenuItem?    @relation(fields: [menuItemId], references: [id])
-  productId   String?
-  product     ShopProduct? @relation(fields: [productId], references: [id])
+  productId   String
+  product     Product      @relation(fields: [productId], references: [id])
   name        String
   quantity    Int
   price       Float
@@ -167,47 +111,75 @@ model PromotionalBanner {
   updatedAt      DateTime @updatedAt
 }
 
-model ShopVendor {
+model Vendor {
   id                String        @id @default(uuid())
-  ownerUserId       String?       @unique
-  owner             User?         @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
-  name              String
-  description       String
-  neighborhood      String
-  landmark          String
-  latitude          Float
-  longitude         Float
+  userId            String        @unique
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessType      String        @default("OTHER") // RESTAURANT, HOTEL, SHOP, SERVICE, OTHER
+  description       String        @default("")
+  neighborhood      String?
+  landmark          String?
+  latitude          Float?
+  longitude         Float?
   logoUrl           String?
-  coverImage        String
+  coverImage        String?
+  licenseFilePath   String?
+  licenseFileName   String?
+  licenseMimeType   String?
   rating            Float         @default(4.7)
-  reviewCount       Int           @default(95)
+  reviewCount       Int           @default(0)
   deliveryTimeRange String        @default("25-40 min")
   deliveryFee       Float         @default(50.0)
   active            Boolean       @default(true)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
-  products          ShopProduct[]
+  products          Product[]
   orders            Order[]
+
+  @@index([businessType, active])
+  @@index([latitude, longitude])
 }
 
-model ShopProduct {
-  id          String      @id @default(uuid())
+model Product {
+  id          String           @id @default(uuid())
   vendorId    String
-  vendor      ShopVendor  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendor      Vendor           @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   name        String
   description String
-  brand       String      @default("")
-  category    String      // Electronics, Fashion, Home & Kitchen, Beauty, More, etc.
+  brand       String           @default("")
+  category    String
   price       Float
   imageUrl    String
-  rating      Float       @default(4.6)
-  reviewCount Int         @default(64)
-  inStock     Boolean     @default(true)
-  active      Boolean     @default(true)
-  isPopular   Boolean     @default(true)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  rating      Float            @default(4.6)
+  reviewCount Int              @default(0)
+  inStock     Boolean          @default(true)
+  active      Boolean          @default(false)
+  isPopular   Boolean          @default(false)
+  isSpecial   Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  variants    ProductVariant[]
+  addons      ProductAddon[]
   orderItems  OrderItem[]
+
+  @@index([vendorId, active, inStock])
+  @@index([category, active])
+}
+
+model ProductVariant {
+  id              String  @id @default(uuid())
+  productId       String
+  product         Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name            String
+  additionalPrice Float
+}
+
+model ProductAddon {
+  id        String  @id @default(uuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  price     Float
 }
 
 model DeliveryService {

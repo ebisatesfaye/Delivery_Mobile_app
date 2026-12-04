@@ -1,6 +1,9 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'crypto';
+import { mkdir, rm, writeFile } from 'fs/promises';
+import { basename, resolve } from 'path';
 import { prisma } from '../utils/prisma';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import {
@@ -84,6 +87,10 @@ export async function requestOtp(req: AuthenticatedRequest, res: Response) {
         ]
       }
     });
+
+    if (existingUser?.role === 'VENDOR') {
+      return res.status(403).json({ error: 'Vendor accounts sign in through the Vendor Portal' });
+    }
 
     if (existingUser && !existingUser.name.startsWith('Customer ')) {
       await bindVerifiedFcmToken(fcmToken, platform, existingUser);
@@ -180,6 +187,10 @@ export async function verifyOtp(req: AuthenticatedRequest, res: Response) {
       }
     });
 
+    if (existingUser?.role === 'VENDOR') {
+      return res.status(403).json({ error: 'Vendor accounts sign in through the Vendor Portal' });
+    }
+
     const isNewCustomer = !existingUser || existingUser.name.startsWith('Customer ');
 
     const user = existingUser || await prisma.user.create({
@@ -266,14 +277,15 @@ export async function register(req: AuthenticatedRequest, res: Response) {
 }
 
 export async function registerVendor(req: AuthenticatedRequest, res: Response) {
+  let savedDocument: string | null = null;
   try {
-    const { name, email, phone, password, store } = req.body || {};
+    const { name, email, phone, password, confirmPassword, licenseFile } = req.body || {};
     const normalizedName = typeof name === 'string' ? name.trim() : '';
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const normalizedPhone = typeof phone === 'string' ? normalizePhone(phone) : '';
 
-    if (!normalizedName || !normalizedEmail || !normalizedPhone || !password || !store) {
-      return res.status(400).json({ error: 'Name, email, phone, password, and store details are required' });
+    if (!normalizedName || !normalizedEmail || !normalizedPhone || !password || !confirmPassword || !licenseFile) {
+      return res.status(400).json({ error: 'Organization name, email, phone, password, password confirmation, and organization license are required' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       return res.status(400).json({ error: 'A valid email address is required' });
@@ -284,37 +296,53 @@ export async function registerVendor(req: AuthenticatedRequest, res: Response) {
     if (String(password).length < 8) {
       return res.status(400).json({ error: 'Password must be at least 8 characters' });
     }
+    if (String(confirmPassword) !== String(password)) {
+      return res.status(400).json({ error: 'Passwords do not match' });
+    }
+    if (!licenseFile || typeof licenseFile.base64 !== 'string' || typeof licenseFile.mimeType !== 'string' || typeof licenseFile.name !== 'string') {
+      return res.status(400).json({ error: 'Upload an organization license as an image or PDF' });
+    }
+    const mimeType = licenseFile.mimeType.toLowerCase();
+    const extensions: Record<string, string> = {
+      'application/pdf': '.pdf',
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+    };
+    const extension = extensions[mimeType];
+    if (!extension) {
+      return res.status(400).json({ error: 'License file must be a PDF, JPG, PNG, or WEBP image' });
+    }
+    const encoded = licenseFile.base64.replace(/^data:[^;]+;base64,/, '');
+    if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length > 14_000_000) {
+      return res.status(400).json({ error: 'License file is empty or exceeds the 10 MB limit' });
+    }
+    const document = Buffer.from(encoded, 'base64');
+    if (!document.length || document.length > 10 * 1024 * 1024) {
+      return res.status(400).json({ error: 'License file is empty or exceeds the 10 MB limit' });
+    }
+    const isPdf = mimeType === 'application/pdf' && document.subarray(0, 5).toString() === '%PDF-';
+    const isJpeg = mimeType === 'image/jpeg' && document[0] === 0xff && document[1] === 0xd8 && document[2] === 0xff;
+    const isPng = mimeType === 'image/png' && document.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const isWebp = mimeType === 'image/webp' && document.subarray(0, 4).toString() === 'RIFF' && document.subarray(8, 12).toString() === 'WEBP';
+    if (!isPdf && !isJpeg && !isPng && !isWebp) {
+      return res.status(400).json({ error: 'The license file does not match its selected file type' });
+    }
+    const originalName = basename(licenseFile.name).replace(/[\r\n\0]/g, '').slice(0, 180) || `organization-license${extension}`;
 
-    const storeName = typeof store.name === 'string' ? store.name.trim() : '';
-    const description = typeof store.description === 'string' ? store.description.trim() : '';
-    const neighborhood = typeof store.neighborhood === 'string' ? store.neighborhood.trim() : '';
-    const landmark = typeof store.landmark === 'string' ? store.landmark.trim() : '';
-    const coverImage = typeof store.coverImage === 'string' ? store.coverImage.trim() : '';
-    if (!storeName || !description || !neighborhood || !landmark || !coverImage) {
-      return res.status(400).json({
-        error: 'Store name, description, neighborhood, landmark, and cover image are required',
-      });
-    }
-
-    const latitude = store.latitude === undefined ? 9.09 : Number(store.latitude);
-    const longitude = store.longitude === undefined ? 36.55 : Number(store.longitude);
-    const deliveryFee = store.deliveryFee === undefined ? 50 : Number(store.deliveryFee);
-    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
-      return res.status(400).json({ error: 'Store latitude must be between -90 and 90' });
-    }
-    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-      return res.status(400).json({ error: 'Store longitude must be between -180 and 180' });
-    }
-    if (!Number.isFinite(deliveryFee) || deliveryFee < 0) {
-      return res.status(400).json({ error: 'Delivery fee must be zero or greater' });
-    }
-
-    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    const existingUser = await prisma.user.findFirst({
+      where: { OR: [{ email: normalizedEmail }, { phone: normalizedPhone }] },
+    });
     if (existingUser) {
-      return res.status(409).json({ error: 'Email already registered' });
+      return res.status(409).json({ error: 'An account already uses this email address or phone number' });
     }
 
     const hashedPassword = await bcrypt.hash(String(password), 10);
+    const storageDir = resolve(process.env.VENDOR_LICENSE_DIR || 'uploads/vendor-licenses');
+    const documentKey = `${randomUUID()}${extension}`;
+    savedDocument = resolve(storageDir, documentKey.split('/').at(-1)!);
+    await mkdir(storageDir, { recursive: true });
+    await writeFile(savedDocument, document, { flag: 'wx', mode: 0o600 });
     const { user, vendor } = await prisma.$transaction(async (tx) => {
       const createdUser = await tx.user.create({
         data: {
@@ -322,26 +350,15 @@ export async function registerVendor(req: AuthenticatedRequest, res: Response) {
           email: normalizedEmail,
           phone: normalizedPhone,
           password: hashedPassword,
-          role: 'OWNER',
+          role: 'VENDOR',
         },
       });
-      const createdVendor = await tx.shopVendor.create({
+      const createdVendor = await tx.vendor.create({
         data: {
-          ownerUserId: createdUser.id,
-          name: storeName,
-          description,
-          neighborhood,
-          landmark,
-          latitude,
-          longitude,
-          coverImage,
-          logoUrl: typeof store.logoUrl === 'string' && store.logoUrl.trim()
-            ? store.logoUrl.trim()
-            : null,
-          deliveryTimeRange: typeof store.deliveryTimeRange === 'string' && store.deliveryTimeRange.trim()
-            ? store.deliveryTimeRange.trim()
-            : '25-40 min',
-          deliveryFee,
+          userId: createdUser.id,
+          licenseFilePath: documentKey,
+          licenseFileName: originalName,
+          licenseMimeType: mimeType,
         },
       });
       return { user: createdUser, vendor: createdVendor };
@@ -350,13 +367,65 @@ export async function registerVendor(req: AuthenticatedRequest, res: Response) {
     return res.status(201).json({
       token: signToken(user),
       user: publicUser(user),
-      vendor: { id: vendor.id, name: vendor.name },
+      vendor: { id: vendor.id, name: user.name },
     });
   } catch (error: any) {
+    if (savedDocument) await rm(savedDocument, { force: true }).catch(() => undefined);
     if (error?.code === 'P2002') {
       return res.status(409).json({ error: 'Email already registered' });
     }
     return res.status(500).json({ error: error.message || 'Server error' });
+  }
+}
+
+export async function updateVendorAccount(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.user || req.user.role !== 'VENDOR') return res.status(403).json({ error: 'Vendor account access is required' });
+    const { email, phone, currentPassword } = req.body || {};
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : undefined;
+    const normalizedPhone = typeof phone === 'string' ? normalizePhone(phone) : undefined;
+    if (normalizedEmail !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'A valid email address is required' });
+    }
+    if (normalizedPhone !== undefined && normalizedPhone.length < 9) {
+      return res.status(400).json({ error: 'A valid phone number is required' });
+    }
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const emailChanged = normalizedEmail !== undefined && normalizedEmail !== user.email;
+    if (emailChanged && (!currentPassword || !(await bcrypt.compare(String(currentPassword), user.password)))) {
+      return res.status(401).json({ error: 'Enter your current password to change your email' });
+    }
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        ...(normalizedEmail !== undefined && { email: normalizedEmail }),
+        ...(normalizedPhone !== undefined && { phone: normalizedPhone }),
+      },
+    });
+    return res.status(200).json(publicUser(updated));
+  } catch (error: any) {
+    if (error?.code === 'P2002') return res.status(409).json({ error: 'Email already registered' });
+    return res.status(500).json({ error: error.message || 'Unable to update account' });
+  }
+}
+
+export async function changeVendorPassword(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.user || req.user.role !== 'VENDOR') return res.status(403).json({ error: 'Vendor account access is required' });
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+    if (!currentPassword || !newPassword || !confirmPassword) return res.status(400).json({ error: 'All password fields are required' });
+    if (String(newPassword).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    if (String(newPassword) !== String(confirmPassword)) return res.status(400).json({ error: 'Passwords do not match' });
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user || !(await bcrypt.compare(String(currentPassword), user.password))) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+    const password = await bcrypt.hash(String(newPassword), 10);
+    await prisma.user.update({ where: { id: user.id }, data: { password } });
+    return res.status(200).json({ message: 'Password changed successfully' });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Unable to change password' });
   }
 }
 

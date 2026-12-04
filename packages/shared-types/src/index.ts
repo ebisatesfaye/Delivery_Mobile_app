@@ -1,4 +1,4 @@
-export type UserRole = 'CUSTOMER' | 'DRIVER' | 'OWNER' | 'ADMIN';
+export type UserRole = 'CUSTOMER' | 'VENDOR' | 'DRIVER' | 'ADMIN';
 export type ServiceCategory = 'FOOD' | 'SHOPPING' | 'PACKAGE' | 'LAUNDRY' | 'OTHERS';
 
 export interface User {
@@ -22,49 +22,66 @@ export interface Address {
   createdAt: Date;
 }
 
-export interface Restaurant {
+export interface Vendor {
   id: string;
+  userId: string;
   name: string;
+  businessType: 'RESTAURANT' | 'HOTEL' | 'SHOP' | 'SERVICE' | 'OTHER' | string;
   description: string;
-  neighborhood: string;
-  landmark: string;
-  latitude: number;
-  longitude: number;
-  coverImage: string;
+  neighborhood: string | null;
+  landmark: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  logoUrl?: string | null;
+  coverImage: string | null;
   active: boolean;
   rating: number;
+  reviewCount: number;
   deliveryTimeRange: string; // e.g. "20-30 min"
   deliveryFee: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export interface MenuItem {
+export interface Product {
   id: string;
-  restaurantId: string;
+  vendorId: string;
+  vendor?: Vendor;
   name: string;
   description: string;
   price: number; // base price
   imageUrl: string;
-  category: string; // e.g. "Traditional", "Burgers", "Drinks", "Dessert"
+  brand: string;
+  category: string;
+  inStock: boolean;
   active: boolean;
+  isPopular: boolean;
+  isSpecial: boolean;
+  variants?: ProductVariant[];
+  addons?: ProductAddon[];
   createdAt: Date;
   updatedAt: Date;
 }
 
-export interface MenuVariant {
+export interface ProductVariant {
   id: string;
-  menuItemId: string;
+  productId: string;
   name: string; // e.g. "Single", "Double" or "Regular", "Large"
   additionalPrice: number;
 }
 
-export interface MenuItemAddon {
+export interface ProductAddon {
   id: string;
-  menuItemId: string;
+  productId: string;
   name: string; // e.g. "Extra Ayib", "Kochkocha", "Extra Cheese"
   price: number;
 }
+
+// Legacy response aliases remain for existing mobile API consumers.
+export type Restaurant = Vendor;
+export type MenuItem = Product;
+export type MenuVariant = ProductVariant;
+export type MenuItemAddon = ProductAddon;
 
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'PREPARING' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED';
 export type PaymentMethod = 'CASH_ON_DELIVERY' | 'TELEBIRR' | 'CHAPA';
@@ -73,7 +90,8 @@ export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
 export interface Order {
   id: string;
   customerId: string;
-  restaurantId: string;
+  vendorId: string;
+  restaurantId?: string;
   status: OrderStatus;
   total: number;
   deliveryFee: number;
@@ -92,7 +110,8 @@ export interface Order {
 export interface OrderItem {
   id: string;
   orderId: string;
-  menuItemId: string;
+  productId: string;
+  menuItemId?: string;
   name: string;
   quantity: number;
   price: number; // price at checkout (with variant)
@@ -127,14 +146,18 @@ export interface VerifyOtpResponse extends AuthResponse {
 }
 
 export interface CreateOrderRequest {
-  restaurantId: string;
+  vendorId?: string;
+  restaurantId?: string;
   paymentMethod: PaymentMethod;
   neighborhood: string;
   landmark: string;
   latitude: number;
   longitude: number;
   items: {
-    menuItemId: string;
+    productId?: string;
+    menuItemId?: string;
+    vendorId?: string;
+    restaurantId?: string;
     quantity: number;
     variantId?: string;
     addonIds?: string[];
@@ -157,43 +180,8 @@ export interface PromotionalBanner {
   updatedAt: Date;
 }
 
-export interface ShopVendor {
-  id: string;
-  name: string;
-  description: string;
-  neighborhood: string;
-  landmark: string;
-  latitude: number;
-  longitude: number;
-  logoUrl?: string | null;
-  coverImage: string;
-  rating: number;
-  reviewCount: number;
-  deliveryTimeRange: string;
-  deliveryFee: number;
-  active: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface ShopProduct {
-  id: string;
-  vendorId: string;
-  vendor?: ShopVendor;
-  name: string;
-  description: string;
-  brand: string;
-  category: string;
-  price: number;
-  imageUrl: string;
-  rating: number;
-  reviewCount: number;
-  inStock: boolean;
-  active: boolean;
-  isPopular: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}
+export type ShopVendor = Vendor;
+export type ShopProduct = Product;
 
 export interface DeliveryService {
   id: string;

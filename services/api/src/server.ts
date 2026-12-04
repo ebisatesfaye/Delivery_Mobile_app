@@ -30,7 +30,7 @@ app.use(
     origin: getCorsOriginConfig(),
   }),
 );
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Connect to Redis for real-time pub/sub sync without blocking server boot
@@ -50,6 +50,8 @@ app.post('/api/auth/vendor/register', authController.registerVendor);
 app.post('/api/auth/login', authController.login);
 app.get('/api/auth/me', authenticateToken as any, authController.getMe);
 app.post('/api/auth/update-name', authenticateToken as any, authController.updateName);
+app.patch('/api/auth/vendor/account', authenticateToken as any, authController.updateVendorAccount);
+app.post('/api/auth/vendor/change-password', authenticateToken as any, authController.changeVendorPassword);
 
 // Notifications & FCM Device Registration
 app.post('/api/notifications/fcm-token', authenticateToken as any, notificationController.registerFcmToken);
@@ -61,10 +63,10 @@ app.get('/api/restaurants/:id', restaurantController.getRestaurantById);
 
 // Promotional Banners (Public + Admin Dashboard management)
 app.get('/api/banners', bannerController.getActiveBanners);
-app.get('/api/admin/banners', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, bannerController.getAllBanners);
-app.post('/api/admin/banners', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, bannerController.createBanner);
-app.patch('/api/admin/banners/:id', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, bannerController.updateBanner);
-app.delete('/api/admin/banners/:id', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, bannerController.deleteBanner);
+app.get('/api/admin/banners', authenticateToken as any, requireRole('ADMIN') as any, bannerController.getAllBanners);
+app.post('/api/admin/banners', authenticateToken as any, requireRole('ADMIN') as any, bannerController.createBanner);
+app.patch('/api/admin/banners/:id', authenticateToken as any, requireRole('ADMIN') as any, bannerController.updateBanner);
+app.delete('/api/admin/banners/:id', authenticateToken as any, requireRole('ADMIN') as any, bannerController.deleteBanner);
 
 // Multi-Service Delivery & Unified Search
 app.get('/api/services', serviceController.getDeliveryServices);
@@ -73,21 +75,20 @@ app.get('/api/services/requests', authenticateToken as any, serviceController.ge
 app.get('/api/search', serviceController.unifiedSearch);
 
 // Shopping Catalog (Vendors, Categories & Products)
+app.get('/api/vendors', shopController.getVendors);
+app.get('/api/vendors/:id', shopController.getVendorById);
+app.get('/api/products', shopController.getProducts);
 app.get('/api/shop/vendors', shopController.getShopVendors);
 app.get('/api/shop/vendors/:id', shopController.getShopVendorById);
 app.get('/api/shop/categories', shopController.getShopCategories);
 app.get('/api/shop/products', shopController.getShopProducts);
-app.post('/api/admin/shop/vendors', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.createShopVendor);
-app.patch('/api/admin/shop/vendors/:id/owner', authenticateToken as any, requireRole('ADMIN') as any, shopController.linkShopVendorOwner);
-app.post('/api/admin/shop/vendors/:id/owner-account', authenticateToken as any, requireRole('ADMIN') as any, shopController.createShopVendorOwnerAccount);
-app.post('/api/admin/shop/products', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.createShopProduct);
-app.patch('/api/admin/shop/products/:id', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.updateShopProduct);
-app.delete('/api/admin/shop/products/:id', authenticateToken as any, requireRole('ADMIN', 'OWNER') as any, shopController.deleteShopProduct);
-
-// Vendor Portal. All records are scoped to the authenticated owner's linked store.
+// Vendor Portal. Profile, catalog, and orders are scoped to the authenticated vendor account.
 app.get('/api/vendor/dashboard', authenticateToken as any, vendorController.getDashboard);
+app.get('/api/vendor/profile', authenticateToken as any, vendorController.getProfile);
+app.patch('/api/vendor/profile', authenticateToken as any, vendorController.updateProfile);
 app.get('/api/vendor/products', authenticateToken as any, vendorController.getProducts);
 app.post('/api/vendor/products', authenticateToken as any, vendorController.createProduct);
+app.patch('/api/vendor/products/:id', authenticateToken as any, vendorController.updateProduct);
 app.get('/api/vendor/orders', authenticateToken as any, vendorController.getOrders);
 app.get('/api/vendor/orders/:id', authenticateToken as any, vendorController.getOrderById);
 

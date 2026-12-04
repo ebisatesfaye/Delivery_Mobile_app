@@ -9,11 +9,18 @@ export type PortalUser = {
 export type VendorProfile = {
   id: string;
   name: string;
+  businessType: string;
   description: string;
-  neighborhood: string;
-  landmark: string;
+  neighborhood: string | null;
+  landmark: string | null;
+  latitude: number | null;
+  longitude: number | null;
   logoUrl: string | null;
-  coverImage: string;
+  coverImage: string | null;
+  licenseFileName?: string | null;
+  deliveryTimeRange: string;
+  deliveryFee: number;
+  active: boolean;
 };
 
 export type DashboardData = {
@@ -45,6 +52,8 @@ export type VendorProduct = {
   imageUrl: string;
   inStock: boolean;
   active: boolean;
+  isPopular?: boolean;
+  isSpecial?: boolean;
   createdAt: string;
 };
 

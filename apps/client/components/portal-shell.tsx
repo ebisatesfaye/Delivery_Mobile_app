@@ -14,10 +14,13 @@ import {
   Settings,
   ShoppingBag,
   Store,
+  Moon,
+  Sun,
   X,
 } from 'lucide-react';
 import { initials } from '@/lib/api';
 import { LoginRedirect, useSession } from '@/components/session-provider';
+import { useTheme } from '@/components/theme-provider';
 
 const mainNavigation = [
   { label: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -31,6 +34,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, signOut } = useSession();
+  const { theme, toggleTheme } = useTheme();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -86,6 +90,9 @@ export function PortalShell({ children }: { children: ReactNode }) {
         <div className="portal-toolbar">
           <button className="mobile-menu-button" aria-label="Open navigation" onClick={() => setDrawerOpen(true)}><Menu size={25} /></button>
           <div className="toolbar-actions">
+            <button className="icon-button theme-button" aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`} onClick={toggleTheme}>
+              {theme === 'light' ? <Moon size={23} /> : <Sun size={23} />}
+            </button>
             <div className="popover-anchor">
               <button className="icon-button notification-button" aria-label="Notifications" onClick={() => { setNotificationsOpen((open) => !open); setProfileOpen(false); }}>
                 <Bell size={29} strokeWidth={2} />

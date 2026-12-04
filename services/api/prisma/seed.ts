@@ -726,13 +726,9 @@ async function main() {
   await prisma.orderAddon.deleteMany({});
   await prisma.orderItem.deleteMany({});
   await prisma.order.deleteMany({});
-  await prisma.shopProduct.deleteMany({});
-  await prisma.shopVendor.deleteMany({});
+  await prisma.product.deleteMany({});
+  await prisma.vendor.deleteMany({});
   await prisma.address.deleteMany({});
-  await prisma.menuItemAddon.deleteMany({});
-  await prisma.menuVariant.deleteMany({});
-  await prisma.menuItem.deleteMany({});
-  await prisma.restaurant.deleteMany({});
   await prisma.user.deleteMany({});
 
   console.log('Seeding users and Nekemte addresses...');
@@ -758,6 +754,8 @@ async function main() {
     },
   });
 
+  const vendorPassword = await bcrypt.hash('vendor123', 10);
+
   await prisma.address.create({
     data: {
       userId: testUser.id,
@@ -769,12 +767,22 @@ async function main() {
     },
   });
 
-  console.log('Seeding 5 restaurants with 15 menu items each...');
+  console.log('Seeding restaurant vendors and their products...');
   let totalMenus = 0;
-  for (const rData of RESTAURANTS) {
-    const restaurant = await prisma.restaurant.create({
+  for (const [restaurantIndex, rData] of RESTAURANTS.entries()) {
+    const restaurantUser = await prisma.user.create({
       data: {
         name: rData.name,
+        email: `vendor-restaurant-${restaurantIndex + 1}@simbo.local`,
+        phone: `+2519001000${String(restaurantIndex + 1).padStart(2, '0')}`,
+        password: vendorPassword,
+        role: 'VENDOR',
+      },
+    });
+    const restaurant = await prisma.vendor.create({
+      data: {
+        userId: restaurantUser.id,
+        businessType: 'RESTAURANT',
         description: rData.description,
         neighborhood: rData.neighborhood,
         landmark: rData.landmark,
@@ -789,37 +797,22 @@ async function main() {
     });
 
     for (const m of rData.menus) {
-      const createdMenu = await prisma.menuItem.create({
+      await prisma.product.create({
         data: {
-          restaurantId: restaurant.id,
+          vendorId: restaurant.id,
           name: m.name,
           description: m.description,
+          brand: '',
           price: m.price,
           imageUrl: m.imageUrl,
           category: m.category,
           isSpecial: Boolean(m.isSpecial),
+          active: true,
+          inStock: true,
+          variants: { create: (m.variants || []).map((variant) => ({ name: variant.name, additionalPrice: variant.additionalPrice })) },
+          addons: { create: (m.addons || []).map((addon) => ({ name: addon.name, price: addon.price })) },
         },
       });
-
-      if (m.variants && m.variants.length > 0) {
-        await prisma.menuVariant.createMany({
-          data: m.variants.map((v) => ({
-            menuItemId: createdMenu.id,
-            name: v.name,
-            additionalPrice: v.additionalPrice,
-          })),
-        });
-      }
-
-      if (m.addons && m.addons.length > 0) {
-        await prisma.menuItemAddon.createMany({
-          data: m.addons.map((a) => ({
-            menuItemId: createdMenu.id,
-            name: a.name,
-            price: a.price,
-          })),
-        });
-      }
 
       totalMenus++;
     }
@@ -904,9 +897,11 @@ async function main() {
   });
 
   console.log('Seeding registered shop vendors and 20 distinct shopping products...');
-  const techHub = await prisma.shopVendor.create({
+  const techHubUser = await prisma.user.create({ data: { name: 'Nekemte Tech Hub', email: 'vendor-tech-hub@simbo.local', phone: '+251900100101', password: vendorPassword, role: 'VENDOR' } });
+  const techHub = await prisma.vendor.create({
     data: {
-      name: 'Nekemte Tech Hub',
+      userId: techHubUser.id,
+      businessType: 'SHOP',
       description: 'Smartphones, wireless audio, chargers, and mobile accessories.',
       neighborhood: 'Bake Jama',
       landmark: 'Opposite Nekemte Post Office',
@@ -920,9 +915,11 @@ async function main() {
     },
   });
 
-  const abayFashion = await prisma.shopVendor.create({
+  const abayFashionUser = await prisma.user.create({ data: { name: 'Abay Fashion & Gear', email: 'vendor-abay-fashion@simbo.local', phone: '+251900100102', password: vendorPassword, role: 'VENDOR' } });
+  const abayFashion = await prisma.vendor.create({
     data: {
-      name: 'Abay Fashion & Gear',
+      userId: abayFashionUser.id,
+      businessType: 'SHOP',
       description: 'Everyday backpacks, sneakers, jackets, and streetwear.',
       neighborhood: 'Burka Jato',
       landmark: 'Burka Jato Commercial Center',
@@ -936,9 +933,11 @@ async function main() {
     },
   });
 
-  const wollegaHome = await prisma.shopVendor.create({
+  const wollegaHomeUser = await prisma.user.create({ data: { name: 'Wollega Home & Kitchen', email: 'vendor-wollega-home@simbo.local', phone: '+251900100103', password: vendorPassword, role: 'VENDOR' } });
+  const wollegaHome = await prisma.vendor.create({
     data: {
-      name: 'Wollega Home & Kitchen',
+      userId: wollegaHomeUser.id,
+      businessType: 'SHOP',
       description: 'Insulated bottles, kitchenware, storage, and home essentials.',
       neighborhood: 'Cheleleki',
       landmark: 'Cheleleki Market Road',
@@ -952,9 +951,11 @@ async function main() {
     },
   });
 
-  const liyuBeauty = await prisma.shopVendor.create({
+  const liyuBeautyUser = await prisma.user.create({ data: { name: 'Liyu Beauty & Care', email: 'vendor-liyu-beauty@simbo.local', phone: '+251900100104', password: vendorPassword, role: 'VENDOR' } });
+  const liyuBeauty = await prisma.vendor.create({
     data: {
-      name: 'Liyu Beauty & Care',
+      userId: liyuBeautyUser.id,
+      businessType: 'SHOP',
       description: 'Skincare, fragrances, hair care, and personal wellness items.',
       neighborhood: 'Darge',
       landmark: 'Darge Square Building',
@@ -968,9 +969,11 @@ async function main() {
     },
   });
 
-  const gibeLifestyle = await prisma.shopVendor.create({
+  const gibeLifestyleUser = await prisma.user.create({ data: { name: 'Gibe Book & Lifestyle', email: 'vendor-gibe-lifestyle@simbo.local', phone: '+251900100105', password: vendorPassword, role: 'VENDOR' } });
+  const gibeLifestyle = await prisma.vendor.create({
     data: {
-      name: 'Gibe Book & Lifestyle',
+      userId: gibeLifestyleUser.id,
+      businessType: 'SHOP',
       description: 'Stationery, fitness accessories, and everyday student essentials.',
       neighborhood: 'Kumsa Moroda',
       landmark: 'Near Wollega University Gate',
@@ -1236,7 +1239,7 @@ async function main() {
     },
   ];
 
-  await prisma.shopProduct.createMany({ data: products });
+  await prisma.product.createMany({ data: products.map((product) => ({ ...product, active: true })) });
 
   console.log('Seeding multi-service delivery providers...');
   await prisma.deliveryService.createMany({
@@ -1301,7 +1304,7 @@ async function main() {
   });
 
   console.log(
-    `Seeding completed! Created ${RESTAURANTS.length} restaurants, ${totalMenus} menu items, and ${products.length} shop products.`,
+    `Seeding completed! Created ${RESTAURANTS.length} restaurant vendors, ${totalMenus} food products, and ${products.length} shopping products. Vendor demo password: vendor123.`,
   );
 }
 
